@@ -9,7 +9,7 @@ import * as store from './db.mjs';
 import { parseEncKey } from './secrets.mjs';
 import { authConfigError, createAuth, parseTrustProxy } from './auth.mjs';
 import {
-  createAccountService, prepareCredential, publicAccount, validateName, usageSummary, usageWindows, ValidationError, PROVIDERS,
+  createAccountService, prepareCredential, publicAccount, validateName, usageSummary, usageWindows, weeklyWindowMs, ValidationError, PROVIDERS,
 } from './accounts.mjs';
 import { importEnvAccounts, importSqliteHistory, seedPassword, seedScrapeInterval } from './migrate.mjs';
 import { RANGES, computeTrend, rangeStart } from './trend.mjs';
@@ -179,8 +179,14 @@ app.get('/api/trend', wrap(async (req, res) => {
   const range = RANGES[req.query.range] ? req.query.range : '24h';
   const acc = await resolveAccount(req);
   if (!acc) return res.json({ ok: false, data: null });
-  const rows = await store.getSnapshotsSince(db, acc.id, new Date(rangeStart(range)));
-  res.json({ ok: true, account_id: acc.id, data: computeTrend(rows, range) });
+  const [rows, latest] = await Promise.all([
+    store.getSnapshotsSince(db, acc.id, new Date(rangeStart(range))),
+    store.getLatest(db, acc.id),
+  ]);
+  const window = latest?.seven_day_resets_at
+    ? { resets_at: latest.seven_day_resets_at, window_ms: weeklyWindowMs(acc.provider, latest.raw_json) }
+    : null;
+  res.json({ ok: true, account_id: acc.id, data: computeTrend(rows, range, Date.now(), window) });
 }));
 
 // Claude and OpenAI service status, refreshed with every scrape round.

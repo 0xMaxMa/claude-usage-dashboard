@@ -135,7 +135,7 @@ test('chart bars use the neutral series colour, not a warning colour', async () 
   const { context, elements } = await loadDashboard(routes());
   const at = (h) => new Date(Date.now() - h * 3600e3).toISOString();
   context.renderTrend({
-    total_delta: 3,
+    total_delta: 3, latest_pct: 0, pace_now_pct: null, pace: null,
     buckets: [
       { start: at(3), end: at(2), samples: 2, delta: 3, weekly_pct: 70, reset: false },
       { start: at(2), end: at(1), samples: 2, delta: 0, weekly_pct: 70, reset: false },
@@ -147,4 +147,76 @@ test('chart bars use the neutral series colour, not a warning colour', async () 
   assert.match(bars, /class="bar-pink /);
   assert.match(bars, /class="bg-surface-container-highest /);
   assert.doesNotMatch(bars, /bar-(yellow|green|red)/);
+});
+
+// 6 hourly buckets ending now: data, data, gap, reset, data, data; current window started 2h ago.
+function sampleTrend() {
+  const hour = 3600e3;
+  const t0 = Math.floor(Date.now() / hour) * hour - 5 * hour;
+  const iso = (ms) => new Date(ms).toISOString();
+  const b = (i, samples, delta, weekly_pct, reset, pace_pct) => ({
+    start: iso(t0 + i * hour), end: iso(t0 + (i + 1) * hour), samples, delta, reset, pace_pct,
+    weekly_pct: samples ? weekly_pct : null, weekly_ts: samples ? iso(t0 + i * hour + 50 * 60e3) : null,
+  });
+  return {
+    range: '24h', bucket_minutes: 60, total_delta: 9, latest_pct: 7, pace_now_pct: 1.5,
+    pace: { window_start: iso(t0 + 3 * hour), resets_at: iso(t0 + 3 * hour + 168 * hour),
+      from: { ts: iso(t0 + 3 * hour), pct: 0 }, to: { ts: iso(t0 + 6 * hour), pct: 1.79 } },
+    buckets: [b(0, 3, 1, 90, false, null), b(1, 3, 2, 92, false, null), b(2, 0, 0, null, false, null),
+      b(3, 3, 3, 3, true, 0.6), b(4, 3, 2, 5, false, 1.19), b(5, 2, 2, 7, false, 1.5)],
+  };
+}
+
+test('trend legend names the bars as increase per period, plus weekly total, pace and reset', async () => {
+  const dash = await loadDashboard(routes());
+  await dash.context.selectAccount('gamma');
+  await dash.settle();
+  dash.context.renderTrend(sampleTrend());
+  assert.equal(dash.text('trend-legend-used'), 'Used per hour (% of weekly limit)');
+  assert.equal(dash.text('trend-legend-cum'), 'Weekly total');
+  assert.equal(dash.text('trend-legend-pace'), 'Even pace');
+  assert.equal(dash.text('trend-legend-reset'), 'weekly reset');
+  assert.doesNotMatch(dash.allText(), /% of weekly limit used/);
+
+  dash.context.setTrendRange('7d');
+  dash.context.renderTrend(sampleTrend());
+  assert.equal(dash.text('trend-legend-used'), 'Used per 6h (% of weekly limit)');
+  assert.equal(dash.text('trend-title'), 'Usage per 6 hours (7d)');
+});
+
+test('trend lines: weekly total breaks at a data gap and drops at the reset; pace is one dashed line', async () => {
+  const { context, elements } = await loadDashboard(routes());
+  context.renderTrend(sampleTrend());
+  const svg = elements.get('trend-lines').innerHTML;
+  const cum = [...svg.matchAll(/<polyline class="trend-cum" points="([^"]+)"/g)].map((m) => m[1].split(' ').map((p) => p.split(',').map(Number)));
+  assert.equal(cum.length, 2, 'the empty bucket splits the line in two');
+  assert.deepEqual(cum[0].map(([, y]) => 100 - y), [90, 92]);
+  assert.deepEqual(cum[1].map(([, y]) => 100 - y), [3, 5, 7]); // dropped after the reset
+  assert.ok(cum[1][0][0] > 3 && cum[1][0][0] < 4, 'point sits at its sample time inside the bucket');
+  const pace = [...svg.matchAll(/<polyline class="trend-pace" points="([^"]+)"/g)];
+  assert.equal(pace.length, 1);
+  assert.deepEqual(pace[0][1].split(' ').map((p) => p.split(',').map(Number)), [[3, 100], [6, 98.21]]);
+  assert.match(elements.get('trend-axis-right').innerHTML, /100%/);
+  assert.match(elements.get('trend-total').innerHTML, /\+9\.0% in 24h · ahead of pace \(7% vs 2%\)/);
+  assert.doesNotMatch(svg + elements.get('history-bars').innerHTML, /bar-(yellow|green|red)|#facc15|#49e095|#ef4444/);
+});
+
+test('trend tooltip: increase in the period, weekly total at its end, and pace at that time', async () => {
+  const { context } = await loadDashboard(routes());
+  const t = sampleTrend();
+  const html = context.trendTooltipHtml(t.buckets[4], false);
+  assert.match(html, /Used in period<\/span><span class="tt-val series">\+2\.0%/);
+  assert.match(html, /Weekly total at end<\/span><span class="tt-val cum">5\.0%/);
+  assert.match(html, /Even pace<\/span><span class="tt-val pace">1\.2%/);
+  const before = context.trendTooltipHtml(t.buckets[0], false);
+  assert.doesNotMatch(before, /Even pace/); // previous weekly window: no pace
+  assert.match(context.trendTooltipHtml(t.buckets[2], false), /No data/);
+  assert.match(context.trendTooltipHtml(t.buckets[3], false), /weekly reset/);
+});
+
+test('no pace when the account has no known window; hint is omitted', async () => {
+  const { context, elements } = await loadDashboard(routes());
+  context.renderTrend({ ...sampleTrend(), pace: null, pace_now_pct: null });
+  assert.doesNotMatch(elements.get('trend-lines').innerHTML, /trend-pace/);
+  assert.doesNotMatch(elements.get('trend-total').innerHTML, /pace/);
 });

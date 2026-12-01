@@ -176,6 +176,21 @@
   .history-tooltip .tt-val.yellow { color: #facc15; }
   .history-tooltip .tt-val.red { color: #ef4444; }
   .history-tooltip .tt-val.series { color: #60a5fa; }
+  .history-tooltip .tt-val.cum { color: #a78bfa; }
+  .history-tooltip .tt-val.pace { color: #9ca3af; }
+  /* usage chart: bars = increase per period (own scale, left), lines = weekly % on 0–100 (right) */
+  .trend-plot { display: flex; height: 12rem; gap: 4px; }
+  .trend-axis { position: relative; width: 30px; flex: none; font-size: 9px; font-family: ui-monospace, monospace; }
+  .trend-axis span { position: absolute; transform: translateY(-50%); white-space: nowrap; }
+  .trend-axis.left span { right: 0; color: #60a5fa; }
+  .trend-axis.right span { left: 0; color: #a78bfa; }
+  .trend-area { position: relative; flex: 1; min-width: 0; }
+  .trend-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .trend-grid { stroke: rgba(255,255,255,0.08); stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
+  .trend-cum { stroke: #a78bfa; stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .trend-pace { stroke: #9ca3af; stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; opacity: 0.85; }
+  .legend-line { width: 14px; height: 0; border-top: 2px solid #a78bfa; display: inline-block; }
+  .legend-line.pace { border-top: 2px dashed #9ca3af; }
   .history-bar-wrap { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; cursor: crosshair; }
 
   /* Account Overview Bar */
@@ -333,6 +348,14 @@
 [data-theme="retro"] .tt-val.purple { color: #6b21a8 !important; }
 [data-theme="retro"] .tt-val.red    { color: #b91c1c !important; }
 [data-theme="retro"] .tt-val.series { color: #1d4ed8 !important; }
+[data-theme="retro"] .tt-val.cum { color: #6d28d9 !important; }
+[data-theme="retro"] .trend-cum { stroke: #6d28d9; }
+[data-theme="retro"] .trend-pace { stroke: #7a5c2e; }
+[data-theme="retro"] .trend-grid { stroke: rgba(42,21,0,0.2); }
+[data-theme="retro"] .legend-line { border-top-color: #6d28d9; }
+[data-theme="retro"] .legend-line.pace { border-top-color: #7a5c2e; }
+[data-theme="retro"] .trend-axis.left span { color: #1d4ed8; }
+[data-theme="retro"] .trend-axis.right span { color: #6d28d9; }
 
 /* Borders */
 [data-theme="retro"] .border-outline-variant { border-color: #2a1500 !important; }
@@ -902,16 +925,11 @@ html[data-theme="rpg"] {
 
     </section>
 
-    <!-- Usage trend: how much of the weekly limit was used in each period -->
+    <!-- Usage trend: increase per period (bars), weekly total (line) and even pace (dashed) -->
     <section class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
-      <div class="flex items-center justify-between mb-4 gap-3 flex-wrap">
-        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
-          <span id="trend-title" class="text-[10px] font-bold text-on-surface-variant tracking-widest uppercase">Usage per hour (24h)</span>
-          <span style="display:flex;align-items:center;gap:4px;font-size:11px;color:#60a5fa;"><span class="bar-series" style="width:8px;height:8px;border-radius:2px;display:inline-block;"></span><span id="trend-legend-used">% of weekly limit used</span></span>
-          <span style="display:flex;align-items:center;gap:4px;font-size:11px;color:#f472b6;"><span style="width:8px;height:8px;border-radius:2px;background:#f472b6;display:inline-block;"></span><span id="trend-legend-reset">weekly reset</span></span>
-          <span style="font-size:10px;color:#444;">hover for details</span>
-        </div>
-        <div class="flex items-center gap-3">
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+        <span id="trend-title" class="text-[10px] font-bold text-on-surface-variant tracking-widest uppercase">Usage per hour (24h)</span>
+        <div class="flex items-center gap-3 flex-wrap">
           <span id="trend-total" class="text-[10px] text-on-surface-variant font-mono"></span>
           <div class="flex rounded-lg overflow-hidden border border-outline-variant/30 text-[10px] font-bold">
             <button type="button" class="trend-range px-2 py-1" data-range="24h" onclick="setTrendRange('24h')">24H</button>
@@ -919,10 +937,23 @@ html[data-theme="rpg"] {
           </div>
         </div>
       </div>
-      <div id="history-bars" class="flex items-end gap-px h-48">
-        <!-- Bars injected by JS -->
+      <div class="mb-3" style="display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;font-size:11px;">
+        <span style="display:flex;align-items:center;gap:4px;color:#60a5fa;"><span class="bar-series" style="width:8px;height:8px;border-radius:2px;display:inline-block;"></span><span id="trend-legend-used">Used per hour (% of weekly limit)</span></span>
+        <span style="display:flex;align-items:center;gap:4px;color:#a78bfa;"><span class="legend-line"></span><span id="trend-legend-cum">Weekly total</span></span>
+        <span style="display:flex;align-items:center;gap:4px;color:#9ca3af;"><span class="legend-line pace"></span><span id="trend-legend-pace">Even pace</span></span>
+        <span style="display:flex;align-items:center;gap:4px;color:#f472b6;"><span style="width:8px;height:8px;border-radius:2px;background:#f472b6;display:inline-block;"></span><span id="trend-legend-reset">weekly reset</span></span>
       </div>
-      <div class="flex justify-between mt-2">
+      <div class="trend-plot">
+        <div id="trend-axis-left" class="trend-axis left" title="Scale of the bars"></div>
+        <div class="trend-area">
+          <div id="history-bars" class="flex items-end gap-px h-full">
+            <!-- Bars injected by JS -->
+          </div>
+          <svg id="trend-lines" class="trend-lines" viewBox="0 0 24 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </div>
+        <div id="trend-axis-right" class="trend-axis right" title="Scale of the weekly total and pace lines"></div>
+      </div>
+      <div class="flex justify-between mt-2" style="padding:0 34px;">
         <span id="trend-start-label" class="text-[9px] text-on-surface-variant">24h ago</span>
         <span class="text-[9px] text-on-surface-variant">Now</span>
       </div>
@@ -1014,25 +1045,78 @@ function formatBucketTime(iso, withDate) {
   return withDate ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + time : time;
 }
 
+// Cumulative-line segments: consecutive buckets that have data. A bucket without samples breaks
+// the line instead of drawing a straight line through the gap.
+function trendSegments(buckets) {
+  const segments = [];
+  let cur = null;
+  for (const b of buckets) {
+    if (b.samples > 0 && b.weekly_pct !== null && b.weekly_pct !== undefined) {
+      if (!cur) segments.push(cur = []);
+      cur.push(b);
+    } else {
+      cur = null;
+    }
+  }
+  return segments;
+}
+
+// "ahead of pace" when the weekly total is above even usage right now.
+function paceHint(trend) {
+  if (!hasValue(trend.latest_pct) || !hasValue(trend.pace_now_pct)) return '';
+  const diff = trend.latest_pct - trend.pace_now_pct;
+  const word = diff > 1 ? 'ahead of pace' : diff < -1 ? 'under pace' : 'on pace';
+  return `${word} (${trend.latest_pct.toFixed(0)}% vs ${trend.pace_now_pct.toFixed(0)}%)`;
+}
+
+// Hover details of one bucket: increase in the period, weekly total at its end, even pace then.
+function trendTooltipHtml(b, is7d) {
+  const weekly = _windowLabels.weekly;
+  const label = `${formatBucketTime(b.start, is7d)} – ${formatBucketTime(b.end, false)}`;
+  const resetLabel = b.reset ? ` <span style="color:#f472b6;font-size:9px">(${escapeHtml(weekly.toLowerCase())} reset)</span>` : '';
+  const paceRow = hasValue(b.pace_pct)
+    ? `<div class="tt-row"><span class="tt-label">Even pace</span><span class="tt-val pace">${b.pace_pct.toFixed(1)}%</span></div>` : '';
+  return `<div class="tt-time">${label}${resetLabel}</div>` + (b.samples > 0
+    ? `<div class="tt-row"><span class="tt-label">Used in period</span><span class="tt-val series">+${b.delta.toFixed(1)}%</span></div>
+       <div class="tt-row"><span class="tt-label">${escapeHtml(weekly)} total at end</span><span class="tt-val cum">${(b.weekly_pct ?? 0).toFixed(1)}%</span></div>`
+    : `<div class="tt-row"><span class="tt-label" style="color:#888">No data</span></div>`) + paceRow;
+}
+
 function renderTrend(trend) {
   const container = document.getElementById('history-bars');
+  const lines = document.getElementById('trend-lines');
+  const axisLeft = document.getElementById('trend-axis-left');
+  const axisRight = document.getElementById('trend-axis-right');
   document.querySelectorAll('.trend-range').forEach(b => {
     const active = b.dataset.range === _trendRange;
     b.style.background = active ? 'rgba(249,115,22,0.15)' : 'transparent';
     b.style.color = active ? '#f97316' : '#e0c0b1';
   });
   const is7d = _trendRange === '7d';
+  const weekly = _windowLabels.weekly;
+  const period = is7d ? '6h' : 'hour';
   document.getElementById('trend-title').textContent = is7d ? 'Usage per 6 hours (7d)' : 'Usage per hour (24h)';
   document.getElementById('trend-start-label').textContent = is7d ? '7d ago' : '24h ago';
+  document.getElementById('trend-legend-used').textContent = `Used per ${period} (% of ${weekly.toLowerCase()} limit)`;
+  document.getElementById('trend-legend-cum').textContent = `${weekly} total`;
+  document.getElementById('trend-legend-pace').textContent = 'Even pace';
+  document.getElementById('trend-legend-reset').textContent = `${weekly.toLowerCase()} reset`;
   if (!trend || !trend.buckets || trend.buckets.every(b => b.samples === 0)) {
     document.getElementById('trend-total').textContent = '';
-    container.innerHTML = `<span class="text-[10px] text-on-surface-variant">No ${escapeHtml(_windowLabels.weekly.toLowerCase())} usage data in this range yet</span>`;
+    lines.innerHTML = '';
+    axisLeft.innerHTML = '';
+    axisRight.innerHTML = '';
+    container.innerHTML = `<span class="text-[10px] text-on-surface-variant">No ${escapeHtml(weekly.toLowerCase())} usage data in this range yet</span>`;
     return;
   }
-  document.getElementById('trend-total').textContent = `+${trend.total_delta.toFixed(1)}% in ${is7d ? '7d' : '24h'}`;
+  const hint = paceHint(trend);
+  document.getElementById('trend-total').textContent = `+${trend.total_delta.toFixed(1)}% in ${is7d ? '7d' : '24h'}` + (hint ? ` · ${hint}` : '');
 
-  // Scale to the busiest bucket (at least 1%) so small differences are still visible.
+  // Bars: scaled to the busiest bucket (at least 1%) so small differences are still visible.
   const max = Math.max(1, ...trend.buckets.map(b => b.delta));
+  const fmtMax = max >= 10 ? max.toFixed(0) : max.toFixed(1);
+  axisLeft.innerHTML = `<span style="top:0">+${fmtMax}%</span><span style="top:50%">+${(max / 2 >= 10 ? (max / 2).toFixed(0) : (max / 2).toFixed(1))}%</span><span style="top:100%">0</span>`;
+  axisRight.innerHTML = `<span style="top:0">100%</span><span style="top:50%">50%</span><span style="top:100%">0%</span>`;
   const tooltip = document.getElementById('history-tooltip');
   container.innerHTML = trend.buckets.map((b, i) => {
     const h = b.delta > 0 ? Math.max(3, (b.delta / max) * 100) : (b.samples > 0 ? 1 : 0);
@@ -1043,15 +1127,34 @@ function renderTrend(trend) {
     </div>`;
   }).join('');
 
+  // Lines: x in bucket units from the start of the range, y = 100 − weekly %.
+  const n = trend.buckets.length;
+  const t0 = Date.parse(trend.buckets[0].start);
+  const bucketMs = (Date.parse(trend.buckets[0].end) - t0) || 1;
+  const xOf = (iso) => Math.min(n, Math.max(0, (Date.parse(iso) - t0) / bucketMs));
+  const yOf = (pct) => 100 - Math.min(100, Math.max(0, pct));
+  const pt = (x, pct) => `${x.toFixed(3)},${yOf(pct).toFixed(2)}`;
+  const svg = [
+    `<line class="trend-grid" x1="0" x2="${n}" y1="50" y2="50" vector-effect="non-scaling-stroke"/>`,
+    `<line class="trend-grid" x1="0" x2="${n}" y1="0" y2="0" vector-effect="non-scaling-stroke"/>`,
+  ];
+  if (trend.pace) {
+    svg.push(`<polyline class="trend-pace" points="${pt(xOf(trend.pace.from.ts), trend.pace.from.pct)} ${pt(xOf(trend.pace.to.ts), trend.pace.to.pct)}" vector-effect="non-scaling-stroke"/>`);
+  }
+  for (const seg of trendSegments(trend.buckets)) {
+    // a lone point gets a short tick across its bucket so it stays visible
+    const pts = seg.length === 1
+      ? [[Math.max(0, xOf(seg[0].weekly_ts) - 0.35), seg[0].weekly_pct], [Math.min(n, xOf(seg[0].weekly_ts) + 0.35), seg[0].weekly_pct]]
+      : seg.map(b => [xOf(b.weekly_ts), b.weekly_pct]);
+    svg.push(`<polyline class="trend-cum" points="${pts.map(([x, p]) => pt(x, p)).join(' ')}" vector-effect="non-scaling-stroke"/>`);
+  }
+  lines.setAttribute('viewBox', `0 0 ${n} 100`);
+  lines.innerHTML = svg.join('');
+
   container.querySelectorAll('.history-bar-wrap').forEach(el => {
     const b = trend.buckets[parseInt(el.dataset.idx)];
     el.addEventListener('mouseenter', () => {
-      const label = `${formatBucketTime(b.start, is7d)} – ${formatBucketTime(b.end, false)}`;
-      const resetLabel = b.reset ? ` <span style="color:#f472b6;font-size:9px">(${escapeHtml(_windowLabels.weekly.toLowerCase())} reset)</span>` : '';
-      tooltip.innerHTML = `<div class="tt-time">${label}${resetLabel}</div>` + (b.samples > 0
-        ? `<div class="tt-row"><span class="tt-label">Used in period</span><span class="tt-val series">+${b.delta.toFixed(1)}%</span></div>
-           <div class="tt-row"><span class="tt-label">${escapeHtml(_windowLabels.weekly)} total</span><span class="tt-val ${usageLevel(b.weekly_pct ?? 0)}">${(b.weekly_pct ?? 0).toFixed(1)}%</span></div>`
-        : `<div class="tt-row"><span class="tt-label" style="color:#888">No data</span></div>`);
+      tooltip.innerHTML = trendTooltipHtml(b, is7d);
       tooltip.style.display = 'block';
     });
     el.addEventListener('mousemove', (e) => {
@@ -1112,8 +1215,6 @@ function renderUsage(json, d) {
   document.getElementById('session-reset-label').textContent = `${_windowLabels.session} Reset`;
   document.getElementById('weekly-title').textContent = `${_windowLabels.weekly} · All Models`;
   document.getElementById('weekly-reset-label').textContent = `${_windowLabels.weekly} Reset`;
-  document.getElementById('trend-legend-used').textContent = `% of ${_windowLabels.weekly.toLowerCase()} limit used`;
-  document.getElementById('trend-legend-reset').textContent = `${_windowLabels.weekly.toLowerCase()} reset`;
   const hasSonnet = hasValue(d.seven_day_sonnet_pct);
   setVisible('sonnet-card', hasSonnet);
   document.getElementById('reset-card').classList.toggle('md:col-span-2', !hasSonnet);

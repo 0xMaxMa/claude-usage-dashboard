@@ -62,6 +62,13 @@ export function usageWindows(provider, raw) {
   return { session: windowLabel(u.session_window_seconds), weekly: windowLabel(u.weekly_window_seconds) };
 }
 
+// Length of the weekly window used for the pace line: fixed 7 days for Claude, reported by ChatGPT.
+export function weeklyWindowMs(provider, raw) {
+  if (provider !== 'gpt') return 7 * 86400 * 1000;
+  const s = normalizeGptUsage(raw || {}).weekly_window_seconds;
+  return s ? s * 1000 : null;
+}
+
 // Public view of an account. Credentials never leave the server; only the masked hint does.
 export function publicAccount(row, state = {}) {
   return {
