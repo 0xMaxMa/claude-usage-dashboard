@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex"/>
+<title>Settings · Claude Code Usage</title>
+<script>
+  // Session expired or revoked: send the user back to the login page.
+  (function () {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const res = await origFetch(...args);
+      if (res.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname);
+      return res;
+    };
+  })();
+</script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;900&display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: 'Inter', system-ui, sans-serif; background: #0f0f0f; color: #e5e2e1; }
+  main { max-width: 64rem; margin: 0 auto; padding: 32px 16px 64px; }
+  a { color: #f97316; text-decoration: none; }
+  .material-symbols-outlined { font-size: 16px; vertical-align: -3px; }
+  header { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; margin-bottom: 32px; flex-wrap: wrap; }
+  h1 { margin: 0; font-size: 30px; font-weight: 900; letter-spacing: -0.02em; }
+  .sub { margin: 4px 0 0; font-size: 12px; color: #e0c0b1; }
+  section { background: #1c1b1b; border: 1px solid rgba(88, 66, 55, 0.25); border-radius: 12px; padding: 24px; margin-bottom: 24px; }
+  .eyebrow { font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #e0c0b1; }
+  h2 { margin: 4px 0 16px; font-size: 18px; font-weight: 700; }
+  label { display: block; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: #e0c0b1; margin: 12px 0 6px; }
+  input, select, textarea { width: 100%; padding: 9px 11px; border-radius: 8px; border: 1px solid #584237; background: #131313;
+    color: #e5e2e1; font: inherit; font-size: 13px; outline: none; }
+  textarea { font-family: ui-monospace, monospace; font-size: 12px; min-height: 90px; resize: vertical; }
+  input:focus, select:focus, textarea:focus { border-color: #f97316; box-shadow: 0 0 0 2px rgba(249, 115, 22, 0.25); }
+  .hint { font-size: 11px; color: #a78b7d; margin-top: 6px; line-height: 1.5; }
+  .btn { display: inline-flex; align-items: center; gap: 4px; padding: 7px 12px; border-radius: 8px; border: 1px solid transparent;
+    font: inherit; font-size: 12px; font-weight: 700; cursor: pointer; background: rgba(249, 115, 22, 0.12); color: #f97316; white-space: nowrap; }
+  .btn:hover { background: rgba(249, 115, 22, 0.22); }
+  .btn.primary { background: #f97316; color: #0f0f0f; }
+  .btn.primary:hover { background: #fb8a3c; }
+  .btn.ghost { background: transparent; color: #e0c0b1; border-color: #353534; }
+  .btn.ghost:hover { color: #f97316; border-color: #584237; }
+  .btn.danger { background: rgba(147, 0, 10, 0.3); color: #ffb4ab; }
+  .btn.danger:hover { background: rgba(147, 0, 10, 0.5); }
+  .btn:disabled { opacity: 0.5; cursor: wait; }
+  .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; }
+  @media (max-width: 640px) { .row { grid-template-columns: 1fr; } }
+  .actions { display: flex; gap: 8px; margin-top: 16px; flex-wrap: wrap; align-items: center; }
+  .acct { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px; padding: 14px 0; border-top: 1px solid #2a2a2a; align-items: center; }
+  .acct:first-child { border-top: 0; }
+  .acct-name { font-weight: 700; font-size: 14px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .acct-meta { font-size: 11px; color: #a78b7d; margin-top: 4px; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+  .acct-key { white-space: nowrap; }
+  .acct-btns { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+  @media (max-width: 600px) {
+    /* The auto track is sized to the buttons' single-line width, which left the info column 0px wide. Stack instead. */
+    .acct { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .acct-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .acct-btns .toggle { grid-column: 1 / -1; }
+    .acct-btns .btn { justify-content: center; }
+    section { padding: 18px 16px; }
+  }
+  .badge { font-size: 10px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding: 2px 6px; border-radius: 4px; }
+  .badge.claude { background: rgba(249, 115, 22, 0.15); color: #f97316; }
+  .badge.gpt { background: rgba(73, 224, 149, 0.15); color: #49e095; }
+  .badge.off { background: #353534; color: #a78b7d; }
+  .ok { color: #49e095; } .err { color: #ffb4ab; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-size: 12px; font-weight: 500;
+    letter-spacing: 0; text-transform: none; color: #e0c0b1; cursor: pointer; }
+  .toggle input { width: auto; }
+  .tabs { display: flex; gap: 6px; margin: 12px 0 4px; }
+  .device-box { margin-top: 12px; padding: 14px; border-radius: 8px; background: #131313; border: 1px dashed #584237; font-size: 13px; line-height: 1.6; }
+  .code { font-family: ui-monospace, monospace; font-size: 22px; font-weight: 900; letter-spacing: 0.15em; color: #f97316; }
+  #toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); padding: 10px 16px; border-radius: 8px; font-size: 13px;
+    background: #2a2a2a; border: 1px solid #584237; display: none; max-width: 90vw; z-index: 20; }
+  dialog { background: #1c1b1b; color: #e5e2e1; border: 1px solid #584237; border-radius: 12px; padding: 24px; max-width: 420px; width: 90vw; }
+  dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+  .empty { font-size: 13px; color: #a78b7d; padding: 8px 0; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Settings</h1>
+      <p class="sub">Accounts, fetch interval and login password</p>
+    </div>
+    <div class="actions" style="margin:0">
+      <a class="btn ghost" href="/"><span class="material-symbols-outlined">arrow_back</span>Dashboard</a>
+      <form method="post" action="/logout" style="margin:0"><button class="btn ghost" type="submit"><span class="material-symbols-outlined">logout</span>Logout</button></form>
+    </div>
+  </header>
+
+  <section>
+    <div class="eyebrow">Monitored</div>
+    <h2>Accounts</h2>
+    <div id="accounts"><div class="empty">Loading…</div></div>
+  </section>
+
+  <section>
+    <div class="eyebrow">New</div>
+    <h2>Add account</h2>
+    <div class="row">
+      <div>
+        <label for="add-provider">Provider</label>
+        <select id="add-provider" onchange="renderAddForm()">
+          <option value="claude">Claude (claude.ai)</option>
+          <option value="gpt">ChatGPT (Codex)</option>
+        </select>
+      </div>
+      <div>
+        <label for="add-name">Name</label>
+        <input id="add-name" maxlength="60" placeholder="e.g. Work"/>
+      </div>
+    </div>
+
+    <div id="add-claude">
+      <div class="row">
+        <div>
+          <label for="add-session-key">Session key</label>
+          <input id="add-session-key" type="password" autocomplete="off" placeholder="sk-ant-sid02-…"/>
+          <div class="hint">claude.ai → DevTools → Application → Cookies → <code>sessionKey</code></div>
+        </div>
+        <div>
+          <label for="add-org-id">Org ID (optional)</label>
+          <input id="add-org-id" autocomplete="off" placeholder="auto-detected if empty"/>
+        </div>
+      </div>
+      <div class="actions"><button class="btn primary" id="add-claude-btn" onclick="addClaude()"><span class="material-symbols-outlined">add</span>Add &amp; test</button></div>
+    </div>
+
+    <div id="add-gpt" style="display:none">
+      <div class="tabs">
+        <button class="btn" id="gpt-tab-device" onclick="gptTab('device')">Sign in with ChatGPT</button>
+        <button class="btn ghost" id="gpt-tab-paste" onclick="gptTab('paste')">Paste auth.json</button>
+      </div>
+      <div id="gpt-device">
+        <div class="hint">Uses the same device login as the Codex CLI. In ChatGPT, turn on <b>Settings → Security → device code authorization</b> first.</div>
+        <div class="actions"><button class="btn primary" id="gpt-start-btn" onclick="startGptLogin()"><span class="material-symbols-outlined">login</span>Get login code</button></div>
+        <div id="gpt-device-box" class="device-box" style="display:none"></div>
+      </div>
+      <div id="gpt-paste" style="display:none">
+        <label for="add-auth-json">Contents of ~/.codex/auth.json</label>
+        <textarea id="add-auth-json" autocomplete="off" spellcheck="false" placeholder='{"tokens": {"access_token": "…", "refresh_token": "…", "account_id": "…"}}'></textarea>
+        <div class="hint">After <code>codex login</code> on any machine. Stored encrypted; the refresh token is rotated automatically, so that machine's copy stops working.</div>
+        <div class="actions"><button class="btn primary" id="add-gpt-btn" onclick="addGptPaste()"><span class="material-symbols-outlined">add</span>Add &amp; test</button></div>
+      </div>
+    </div>
+    <div id="add-result" class="hint"></div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Scraper</div>
+    <h2>Fetch interval</h2>
+    <div class="row">
+      <div>
+        <label for="interval">Minutes between fetches (1–60)</label>
+        <input id="interval" type="number" min="1" max="60"/>
+      </div>
+    </div>
+    <div class="actions"><button class="btn" onclick="saveInterval()">Save</button></div>
+  </section>
+
+  <section>
+    <div class="eyebrow">Security</div>
+    <h2>Change login password</h2>
+    <form id="pw-form" onsubmit="changePassword(event)">
+      <label for="pw-current">Current password</label>
+      <input id="pw-current" type="password" autocomplete="current-password" required/>
+      <div class="row">
+        <div>
+          <label for="pw-new">New password (12+ characters)</label>
+          <input id="pw-new" type="password" autocomplete="new-password" minlength="12" required/>
+        </div>
+        <div>
+          <label for="pw-repeat">Repeat new password</label>
+          <input id="pw-repeat" type="password" autocomplete="new-password" minlength="12" required/>
+        </div>
+      </div>
+      <div class="hint">Every other browser is logged out. This one stays logged in.</div>
+      <div class="actions"><button class="btn primary" type="submit">Change password</button></div>
+    </form>
+  </section>
+</main>
+
+<dialog id="confirm-delete">
+  <h2 style="margin-top:0">Delete account?</h2>
+  <p style="font-size:13px;line-height:1.6">This removes <b id="del-name"></b>, its stored credential and all of its usage history. Type the account name to confirm.</p>
+  <input id="del-confirm-input" autocomplete="off"/>
+  <div class="actions">
+    <button class="btn danger" id="del-confirm-btn" onclick="confirmDelete()" disabled>Delete</button>
+    <button class="btn ghost" onclick="document.getElementById('confirm-delete').close()">Cancel</button>
+  </div>
+</dialog>
+
+<dialog id="update-cred">
+  <h2 style="margin-top:0">Update session key</h2>
+  <p style="font-size:13px">For <b id="upd-name"></b>. The current key is never shown.</p>
+  <label for="upd-key">New session key</label>
+  <input id="upd-key" type="password" autocomplete="off" placeholder="sk-ant-sid02-…"/>
+  <label for="upd-org">Org ID (optional)</label>
+  <input id="upd-org" autocomplete="off" placeholder="empty = keep the current org"/>
+  <div class="actions">
+    <button class="btn primary" onclick="saveCredential()">Save</button>
+    <button class="btn ghost" onclick="document.getElementById('update-cred').close()">Cancel</button>
+  </div>
+</dialog>
+
+<div id="toast"></div>
+
+<script>
+let _accounts = [];
+let _pendingDelete = null;
+let _pendingUpdate = null;
+let _gptPoll = null;
+let _gptGen = 0;
+
+function escapeHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function toast(msg, isError) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.style.color = isError ? '#ffb4ab' : '#e5e2e1';
+  t.style.display = 'block';
+  clearTimeout(t._h);
+  t._h = setTimeout(() => { t.style.display = 'none'; }, 5000);
+}
+
+async function api(method, url, body) {
+  const res = await fetch(url, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : {},
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  if (res.status === 401) location.href = '/login?next=/settings';
+  const json = await res.json().catch(() => ({}));
+  if (!res.ok || json.ok === false) throw new Error(json.error || `HTTP ${res.status}`);
+  return json;
+}
+
+function ago(iso) {
+  if (!iso) return 'never';
+  const s = Math.round((Date.now() - new Date(iso)) / 1000);
+  if (s < 60) return `${s}s ago`;
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  return `${Math.round(s / 3600)}h ago`;
+}
+
+function testSummary(t) {
+  if (!t) return '';
+  if (!t.ok) return `<span class="err">✗ ${escapeHtml(t.error)}</span>`;
+  const parts = [];
+  if (t.session_pct !== null) parts.push(`session ${t.session_pct}%`);
+  if (t.weekly_pct !== null) parts.push(`weekly ${t.weekly_pct}%`);
+  if (t.plan) parts.push(`plan ${escapeHtml(t.plan)}`);
+  return `<span class="ok">✓ connected</span>${parts.length ? ' — ' + parts.join(', ') : ' — no usage data returned'}`;
+}
+
+async function loadSettings() {
+  const json = await api('GET', '/api/settings');
+  _accounts = json.accounts;
+  document.getElementById('interval').value = json.scrape_interval_min;
+  renderAccounts();
+}
+
+function renderAccounts() {
+  const el = document.getElementById('accounts');
+  if (_accounts.length === 0) {
+    el.innerHTML = '<div class="empty">No accounts yet. Add one below.</div>';
+    return;
+  }
+  el.innerHTML = _accounts.map((a, i) => {
+    const status = a.last_error
+      ? `<span class="err">✗ ${escapeHtml(a.last_error)}</span>`
+      : a.last_fetched_at ? `<span class="ok">✓</span> fetched ${ago(a.last_fetched_at)}` : 'not fetched yet';
+    const reconnect = a.provider === 'gpt'
+      ? `<button class="btn ghost" onclick="reconnectGpt(${i})">Reconnect</button>`
+      : `<button class="btn ghost" onclick="openUpdate(${i})">Update key</button>`;
+    return `<div class="acct">
+      <div>
+        <div class="acct-name">${escapeHtml(a.name)}
+          <span class="badge ${a.provider}">${a.provider === 'gpt' ? 'ChatGPT' : 'Claude'}</span>
+          ${a.enabled ? '' : '<span class="badge off">disabled</span>'}
+        </div>
+        <div class="acct-meta"><span class="acct-key">${escapeHtml(a.credential_hint)}</span> · ${status}</div>
+        <div class="acct-meta" id="test-${i}"></div>
+      </div>
+      <div class="acct-btns">
+        <label class="toggle"><input type="checkbox" ${a.enabled ? 'checked' : ''} onchange="toggleEnabled(${i}, this.checked)"/>enabled</label>
+        <button class="btn ghost" onclick="testAccount(${i}, this)">Test</button>
+        <button class="btn ghost" onclick="renameAccount(${i})">Rename</button>
+        ${reconnect}
+        <button class="btn danger" onclick="askDelete(${i})">Delete</button>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+async function toggleEnabled(i, enabled) {
+  try {
+    await api('PATCH', `/api/settings/accounts/${encodeURIComponent(_accounts[i].id)}`, { enabled });
+    toast(`${_accounts[i].name} ${enabled ? 'enabled' : 'disabled'}`);
+    await loadSettings();
+  } catch (e) { toast(e.message, true); await loadSettings(); }
+}
+
+async function testAccount(i, btn) {
+  btn.disabled = true;
+  try {
+    const json = await api('POST', `/api/settings/accounts/${encodeURIComponent(_accounts[i].id)}/test`);
+    await loadSettings();
+    document.getElementById(`test-${i}`).innerHTML = testSummary(json.test);
+  } catch (e) { toast(e.message, true); } finally { btn.disabled = false; }
+}
+
+async function renameAccount(i) {
+  const name = prompt('New name', _accounts[i].name);
+  if (name === null || name.trim() === _accounts[i].name) return;
+  try {
+    await api('PATCH', `/api/settings/accounts/${encodeURIComponent(_accounts[i].id)}`, { name: name.trim() });
+    toast('Renamed');
+    await loadSettings();
+  } catch (e) { toast(e.message, true); }
+}
+
+function askDelete(i) {
+  _pendingDelete = _accounts[i];
+  document.getElementById('del-name').textContent = _pendingDelete.name;
+  const input = document.getElementById('del-confirm-input');
+  input.value = '';
+  input.oninput = () => { document.getElementById('del-confirm-btn').disabled = input.value !== _pendingDelete.name; };
+  document.getElementById('del-confirm-btn').disabled = true;
+  document.getElementById('confirm-delete').showModal();
+}
+
+async function confirmDelete() {
+  try {
+    await api('DELETE', `/api/settings/accounts/${encodeURIComponent(_pendingDelete.id)}`);
+    toast(`Deleted ${_pendingDelete.name}`);
+    document.getElementById('confirm-delete').close();
+    await loadSettings();
+  } catch (e) { toast(e.message, true); }
+}
+
+function openUpdate(i) {
+  _pendingUpdate = _accounts[i];
+  document.getElementById('upd-name').textContent = _pendingUpdate.name;
+  document.getElementById('upd-key').value = '';
+  document.getElementById('upd-org').value = '';
+  document.getElementById('update-cred').showModal();
+}
+
+async function saveCredential() {
+  try {
+    await api('PATCH', `/api/settings/accounts/${encodeURIComponent(_pendingUpdate.id)}`, {
+      credential: { session_key: document.getElementById('upd-key').value, org_id: document.getElementById('upd-org').value },
+    });
+    document.getElementById('update-cred').close();
+    toast('Session key updated');
+    await loadSettings();
+  } catch (e) { toast(e.message, true); }
+}
+
+function renderAddForm() {
+  const gpt = document.getElementById('add-provider').value === 'gpt';
+  document.getElementById('add-claude').style.display = gpt ? 'none' : '';
+  document.getElementById('add-gpt').style.display = gpt ? '' : 'none';
+}
+
+function gptTab(tab) {
+  document.getElementById('gpt-device').style.display = tab === 'device' ? '' : 'none';
+  document.getElementById('gpt-paste').style.display = tab === 'paste' ? '' : 'none';
+  document.getElementById('gpt-tab-device').className = 'btn' + (tab === 'device' ? '' : ' ghost');
+  document.getElementById('gpt-tab-paste').className = 'btn' + (tab === 'paste' ? '' : ' ghost');
+}
+
+async function addAccount(provider, credential, btn) {
+  const out = document.getElementById('add-result');
+  btn.disabled = true;
+  out.innerHTML = 'Adding and testing…';
+  try {
+    const json = await api('POST', '/api/settings/accounts', {
+      name: document.getElementById('add-name').value, provider, credential,
+    });
+    out.innerHTML = `Added <b>${escapeHtml(json.account.name)}</b>: ${testSummary(json.test)}`;
+    document.getElementById('add-name').value = '';
+    document.getElementById('add-session-key').value = '';
+    document.getElementById('add-org-id').value = '';
+    document.getElementById('add-auth-json').value = '';
+    await loadSettings();
+  } catch (e) {
+    out.innerHTML = `<span class="err">✗ ${escapeHtml(e.message)}</span>`;
+  } finally { btn.disabled = false; }
+}
+
+function addClaude() {
+  addAccount('claude', {
+    session_key: document.getElementById('add-session-key').value,
+    org_id: document.getElementById('add-org-id').value,
+  }, document.getElementById('add-claude-btn'));
+}
+
+function addGptPaste() {
+  addAccount('gpt', { auth_json: document.getElementById('add-auth-json').value }, document.getElementById('add-gpt-btn'));
+}
+
+function reconnectGpt(i) {
+  document.getElementById('add-provider').value = 'gpt';
+  renderAddForm();
+  gptTab('device');
+  startGptLogin(_accounts[i]);
+  document.getElementById('add-gpt').scrollIntoView({ behavior: 'smooth' });
+}
+
+async function startGptLogin(reconnectAccount) {
+  const box = document.getElementById('gpt-device-box');
+  const btn = document.getElementById('gpt-start-btn');
+  clearTimeout(_gptPoll);
+  const gen = ++_gptGen; // a newer Connect/Reconnect stops this login's polling
+  btn.disabled = true;
+  try {
+    const login = await api('POST', '/api/settings/gpt/device/start', {
+      name: document.getElementById('add-name').value,
+      account_id: reconnectAccount?.id,
+    });
+    if (gen !== _gptGen) return;
+    box.style.display = '';
+    box.innerHTML = `${reconnectAccount ? `Reconnecting <b>${escapeHtml(reconnectAccount.name)}</b>.<br/>` : ''}
+      1. Open <a href="${escapeHtml(login.verification_url)}" target="_blank" rel="noopener">${escapeHtml(login.verification_url)}</a><br/>
+      2. Enter this code: <div class="code">${escapeHtml(login.user_code)}</div>
+      <span id="gpt-status" class="hint">Waiting for you to approve…</span>`;
+    const deadline = Date.now() + login.expires_in * 1000;
+    const poll = async () => {
+      if (gen !== _gptGen) return;
+      try {
+        const json = await api('POST', '/api/settings/gpt/device/poll', { device_auth_id: login.device_auth_id });
+        if (gen !== _gptGen) return;
+        if (json.pending) {
+          if (Date.now() < deadline) _gptPoll = setTimeout(poll, login.interval * 1000);
+          else box.innerHTML = '<span class="err">Code expired — get a new one.</span>';
+          return;
+        }
+        box.innerHTML = `<b>${escapeHtml(json.account.name)}</b> connected: ${testSummary(json.test)}`;
+        document.getElementById('add-name').value = '';
+        await loadSettings();
+      } catch (e) {
+        if (gen === _gptGen) box.innerHTML = `<span class="err">✗ ${escapeHtml(e.message)}</span>`;
+      }
+    };
+    _gptPoll = setTimeout(poll, login.interval * 1000);
+  } catch (e) {
+    box.style.display = '';
+    box.innerHTML = `<span class="err">✗ ${escapeHtml(e.message)}</span>`;
+  } finally { btn.disabled = false; }
+}
+
+async function saveInterval() {
+  try {
+    const json = await api('PUT', '/api/settings/scrape-interval', { minutes: Number(document.getElementById('interval').value) });
+    toast(`Fetching every ${json.scrape_interval_min} min`);
+  } catch (e) { toast(e.message, true); }
+}
+
+async function changePassword(ev) {
+  ev.preventDefault();
+  const next = document.getElementById('pw-new').value;
+  if (next !== document.getElementById('pw-repeat').value) return toast('New passwords do not match', true);
+  try {
+    await api('POST', '/api/settings/password', {
+      current_password: document.getElementById('pw-current').value, new_password: next,
+    });
+    document.getElementById('pw-form').reset();
+    toast('Password changed. Other browsers are logged out.');
+  } catch (e) { toast(e.message, true); }
+}
+
+loadSettings().catch(e => toast(e.message, true));
+</script>
+</body>
+</html>

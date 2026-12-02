@@ -4,6 +4,17 @@
 <meta charset="utf-8"/>
 <meta content="width=device-width, initial-scale=1.0" name="viewport"/>
 <title>Claude Code Usage</title>
+<script>
+  // Session expired or revoked: send the user back to the login page.
+  (function () {
+    const origFetch = window.fetch.bind(window);
+    window.fetch = async (...args) => {
+      const res = await origFetch(...args);
+      if (res.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname + location.search);
+      return res;
+    };
+  })();
+</script>
 <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet"/>
 <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap" rel="stylesheet"/>
@@ -82,6 +93,11 @@
   .bar-orange { background-color: #ec4899; }
   .bar-purple { background-color: #cebdff; }
   .bar-pink { background-color: #f472b6; }
+  /* chart data series: neutral blue, not a warning colour */
+  .bar-series { background-color: #60a5fa; }
+  .pill-green  { background-color: rgba(73,224,149,0.1); color: #49e095; }
+  .pill-yellow { background-color: rgba(250,204,21,0.1); color: #facc15; }
+  .pill-red    { background-color: rgba(239,68,68,0.1);  color: #ef4444; }
   .text-green { color: #49e095; }
   .text-yellow { color: #facc15; }
   .text-red { color: #ef4444; }
@@ -101,15 +117,21 @@
 
   :root { --border: #353534; --surface: #201f1f; }
   .status-banner {
-    display: flex; align-items: center; gap: 16px;
-    padding: 10px 16px; border-radius: 10px; margin-bottom: 16px;
-    border: 1px solid var(--border); background: var(--surface); flex-wrap: wrap;
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 8px 16px; border-radius: 10px; margin-bottom: 16px;
+    border: 1px solid var(--border); background: var(--surface);
   }
+  .status-row { display: flex; align-items: center; gap: 6px 14px; flex-wrap: wrap; }
+  .status-row + .status-row { border-top: 1px solid var(--border); padding-top: 6px; }
+  .status-left a { display: flex; align-items: center; text-decoration: none; color: inherit; }
   .status-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
   .status-dot.operational { background: #3dd68c; box-shadow: 0 0 6px #3dd68c88; }
   .status-dot.minor       { background: #f5a623; box-shadow: 0 0 6px #f5a62388; }
   .status-dot.major       { background: #ff6b6b; box-shadow: 0 0 6px #ff6b6b88; }
   .status-dot.critical    { background: #ff2020; box-shadow: 0 0 6px #ff202088; animation: pulse 1s infinite; }
+  .status-dot.maintenance { background: #888; }
+  .status-dot.unknown     { background: #888; }
+  .status-provider { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.7; min-width: 60px; }
   .status-left { display: flex; align-items: center; font-weight: 600; font-size: 14px; }
   .status-components { display: flex; gap: 8px; flex-wrap: wrap; }
   .comp-pill {
@@ -152,6 +174,23 @@
   .history-tooltip .tt-val.green { color: #49e095; }
   .history-tooltip .tt-val.purple { color: #cebdff; }
   .history-tooltip .tt-val.yellow { color: #facc15; }
+  .history-tooltip .tt-val.red { color: #ef4444; }
+  .history-tooltip .tt-val.series { color: #60a5fa; }
+  .history-tooltip .tt-val.cum { color: #a78bfa; }
+  .history-tooltip .tt-val.pace { color: #9ca3af; }
+  /* usage chart: bars = increase per period (own scale, left), lines = weekly % on 0–100 (right) */
+  .trend-plot { display: flex; height: 12rem; gap: 4px; }
+  .trend-axis { position: relative; width: 30px; flex: none; font-size: 9px; font-family: ui-monospace, monospace; }
+  .trend-axis span { position: absolute; transform: translateY(-50%); white-space: nowrap; }
+  .trend-axis.left span { right: 0; color: #60a5fa; }
+  .trend-axis.right span { left: 0; color: #a78bfa; }
+  .trend-area { position: relative; flex: 1; min-width: 0; }
+  .trend-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+  .trend-grid { stroke: rgba(255,255,255,0.08); stroke-width: 1; stroke-dasharray: 2 3; fill: none; }
+  .trend-cum { stroke: #a78bfa; stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+  .trend-pace { stroke: #9ca3af; stroke-width: 1.5; stroke-dasharray: 5 4; fill: none; opacity: 0.85; }
+  .legend-line { width: 14px; height: 0; border-top: 2px solid #a78bfa; display: inline-block; }
+  .legend-line.pace { border-top: 2px dashed #9ca3af; }
   .history-bar-wrap { position: relative; flex: 1; display: flex; flex-direction: column; justify-content: flex-end; cursor: crosshair; }
 
   /* Account Overview Bar */
@@ -307,6 +346,16 @@
 [data-theme="retro"] .tt-val.green  { color: #2d8a4e !important; }
 [data-theme="retro"] .tt-val.yellow { color: #b8860b !important; }
 [data-theme="retro"] .tt-val.purple { color: #6b21a8 !important; }
+[data-theme="retro"] .tt-val.red    { color: #b91c1c !important; }
+[data-theme="retro"] .tt-val.series { color: #1d4ed8 !important; }
+[data-theme="retro"] .tt-val.cum { color: #6d28d9 !important; }
+[data-theme="retro"] .trend-cum { stroke: #6d28d9; }
+[data-theme="retro"] .trend-pace { stroke: #7a5c2e; }
+[data-theme="retro"] .trend-grid { stroke: rgba(42,21,0,0.2); }
+[data-theme="retro"] .legend-line { border-top-color: #6d28d9; }
+[data-theme="retro"] .legend-line.pace { border-top-color: #7a5c2e; }
+[data-theme="retro"] .trend-axis.left span { color: #1d4ed8; }
+[data-theme="retro"] .trend-axis.right span { color: #6d28d9; }
 
 /* Borders */
 [data-theme="retro"] .border-outline-variant { border-color: #2a1500 !important; }
@@ -316,6 +365,10 @@
 /* Chart bars */
 [data-theme="retro"] .bar-orange {
   background-color: #e85d04 !important;
+  border-radius: 0 !important;
+}
+[data-theme="retro"] .bar-series {
+  background-color: #1d4ed8 !important;
   border-radius: 0 !important;
 }
 [data-theme="retro"] .bar-purple {
@@ -429,6 +482,7 @@
   box-shadow: 0 0 6px rgba(64,192,64,0.4) !important;
 }
 [data-theme="rpg"] .bar-yellow,
+[data-theme="rpg"] .bar-series,
 [data-theme="rpg"] .bar-orange {
   background: repeating-linear-gradient(90deg, #0078F8 0px, #0078F8 10px, #0060D0 10px, #0060D0 12px) !important;
   border-radius: 0 !important;
@@ -502,6 +556,8 @@
 [data-theme="rpg"] .tt-val.green { color: #40C040 !important; }
 [data-theme="rpg"] .tt-val.yellow { color: #0078F8 !important; }
 [data-theme="rpg"] .tt-val.purple { color: #F8B800 !important; }
+[data-theme="rpg"] .tt-val.red { color: #F83800 !important; }
+[data-theme="rpg"] .tt-val.series { color: #0078F8 !important; }
 
 /* Dividers */
 [data-theme="rpg"] .divider { border-color: #333366 !important; }
@@ -682,7 +738,7 @@ html[data-theme="rpg"] {
   <header class="flex flex-col md:flex-row md:items-end justify-between gap-4">
     <div>
       <h1 class="text-3xl font-black tracking-tight text-on-surface">Claude Code Usage</h1>
-      <p class="text-xs text-on-surface-variant mt-1">Real-time utilization monitor</p>
+      <p class="text-xs text-on-surface-variant mt-1">Real-time utilization monitor<span id="account-label"></span></p>
     </div>
     <div class="flex flex-col md:items-end gap-2">
       <div class="flex items-center gap-3">
@@ -692,6 +748,18 @@ html[data-theme="rpg"] {
         </button>
 
         <button id="theme-toggle" onclick="toggleTheme()" style="padding: 4px 12px; border-radius: 6px; border: 1px solid #333; background: #242424; color: #e8e8e8; font-size: 12px; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.2s;">🌙 Default</button>
+
+        <a href="/settings" id="settings-link" title="Accounts &amp; settings" class="flex items-center gap-1 text-on-surface-variant hover:text-primary px-2 py-1.5 rounded-lg text-xs font-bold tracking-tight transition-all">
+          <span class="material-symbols-outlined text-xs">settings</span>
+          Settings
+        </a>
+
+        <form method="post" action="/logout" style="margin: 0;">
+          <button id="logout-btn" type="submit" title="Sign out" class="flex items-center gap-1 text-on-surface-variant hover:text-primary px-2 py-1.5 rounded-lg text-xs font-bold tracking-tight transition-all">
+            <span class="material-symbols-outlined text-xs">logout</span>
+            Logout
+          </button>
+        </form>
       </div>
       <div class="flex flex-col md:items-end">
         <span class="text-[10px] text-on-surface-variant font-bold tracking-widest uppercase mb-1">Last Updated</span>
@@ -705,14 +773,26 @@ html[data-theme="rpg"] {
   </header>
 
 
-  <!-- Claude Status Banner -->
+  <!-- Service status (Claude + OpenAI), one row per provider -->
   <div id="status-banner" class="status-banner">
-    <div class="status-left"><a href="https://status.claude.com/" target="_blank" rel="noopener" style="display:flex;align-items:center;gap:6px;text-decoration:none;color:inherit;">
-      <span id="status-dot" class="status-dot operational"></span>
-      <span id="status-text">Loading status...</span></a>
+    <div class="status-row">
+      <div class="status-left"><a href="https://status.claude.com/" target="_blank" rel="noopener">
+        <span class="status-provider">Claude</span>
+        <span id="claude-status-dot" class="status-dot unknown"></span>
+        <span id="claude-status-text">Loading status...</span></a>
+      </div>
+      <div id="claude-status-components" class="status-components"></div>
+      <div class="status-incident" id="claude-status-incident" style="display:none"></div>
     </div>
-    <div class="status-components"></div>
-    <div class="status-incident" id="status-incident" style="display:none"></div>
+    <div class="status-row">
+      <div class="status-left"><a href="https://status.openai.com/" target="_blank" rel="noopener">
+        <span class="status-provider">OpenAI</span>
+        <span id="openai-status-dot" class="status-dot unknown"></span>
+        <span id="openai-status-text">Loading status...</span></a>
+      </div>
+      <div id="openai-status-components" class="status-components"></div>
+      <div class="status-incident" id="openai-status-incident" style="display:none"></div>
+    </div>
   </div>
 
   <!-- Account Overview Bar (hidden when ≤1 account) -->
@@ -738,11 +818,11 @@ html[data-theme="rpg"] {
     <!-- Main Usage Cards -->
     <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
-      <!-- Current Session Card (5h window) -->
-      <div class="bg-surface-container p-6 rounded-xl border border-outline-variant/10">
+      <!-- Current Session Card (5h window) — hidden when the plan has no session window -->
+      <div id="session-card" class="bg-surface-container p-6 rounded-xl border border-outline-variant/10">
         <div class="mb-6">
           <span class="text-[10px] font-bold text-primary tracking-widest uppercase">REAL_TIME</span>
-          <h3 class="text-lg font-bold text-on-surface mt-1">Current Session (5h window)</h3>
+          <h3 id="session-title" class="text-lg font-bold text-on-surface mt-1">Current Session (5-hour window)</h3>
         </div>
         <div class="space-y-5">
           <!-- Utilization -->
@@ -763,10 +843,10 @@ html[data-theme="rpg"] {
       </div>
 
       <!-- Weekly All Models Card -->
-      <div class="bg-surface-container p-6 rounded-xl border border-outline-variant/10">
+      <div id="weekly-card" class="bg-surface-container p-6 rounded-xl border border-outline-variant/10">
         <div class="mb-6">
           <span class="text-[10px] font-bold text-primary tracking-widest uppercase">AGGREGATED</span>
-          <h3 class="text-lg font-bold text-on-surface mt-1">Weekly All Models</h3>
+          <h3 id="weekly-title" class="text-lg font-bold text-on-surface mt-1">Weekly · All Models</h3>
         </div>
         <div class="space-y-5">
           <!-- Utilization -->
@@ -782,7 +862,7 @@ html[data-theme="rpg"] {
         </div>
         <div class="mt-8 flex justify-between items-center pt-4 border-t border-outline-variant/10">
           <span id="weekly-resets" class="text-[10px] text-on-surface-variant font-medium tracking-tight uppercase">Resets —</span>
-          <div id="weekly-badge" class="bg-[#facc15]/10 text-[#facc15] px-2 py-0.5 rounded text-[10px] font-bold tracking-tighter uppercase">—% used</div>
+          <div id="weekly-badge" class="bg-surface-container-highest text-on-surface-variant px-2 py-0.5 rounded text-[10px] font-bold tracking-tighter uppercase">—% used</div>
         </div>
       </div>
 
@@ -792,24 +872,24 @@ html[data-theme="rpg"] {
     <section class="grid grid-cols-1 md:grid-cols-2 gap-6">
 
       <!-- Reset Info Card -->
-      <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
+      <div id="reset-card" class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
         <div class="flex items-center gap-2 mb-6">
           <span class="material-symbols-outlined text-primary text-sm" style="font-variation-settings: 'FILL' 1;">schedule</span>
           <span class="text-[10px] font-bold text-on-surface-variant tracking-widest uppercase">Reset Schedule</span>
         </div>
         <div class="space-y-4">
-          <div class="flex justify-between items-center">
-            <span class="text-[11px] text-on-surface-variant uppercase">5h Window Reset</span>
+          <div id="session-reset-row" class="flex justify-between items-center">
+            <span id="session-reset-label" class="text-[11px] text-on-surface-variant uppercase">5-hour Reset</span>
             <span id="session-reset-abs" class="text-sm font-bold font-mono text-primary">—</span>
           </div>
           <div class="flex justify-between items-center">
-            <span class="text-[11px] text-on-surface-variant uppercase">7-Day Reset</span>
+            <span id="weekly-reset-label" class="text-[11px] text-on-surface-variant uppercase">Weekly Reset</span>
             <span id="weekly-reset-abs" class="text-sm font-bold font-mono text-tertiary">—</span>
           </div>
         </div>
         <div class="h-px bg-outline-variant/10 w-full my-4"></div>
         <div class="space-y-3">
-          <div class="flex items-start gap-2">
+          <div id="session-status-row" class="flex items-start gap-2">
             <span class="material-symbols-outlined text-tertiary text-xs mt-0.5">check_circle</span>
             <p id="session-status-text" class="text-[11px] text-on-surface font-medium">Session window status loading...</p>
           </div>
@@ -820,8 +900,8 @@ html[data-theme="rpg"] {
         </div>
       </div>
 
-      <!-- Weekly Sonnet Only -->
-      <div class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
+      <!-- Weekly Sonnet Only — hidden when the API has no Sonnet-specific limit -->
+      <div id="sonnet-card" class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
         <div class="mb-6">
           <span class="text-[10px] font-bold text-on-surface-variant tracking-widest uppercase">MODEL_SPECIFIC</span>
           <h3 class="text-lg font-bold text-on-surface mt-1">Weekly Sonnet Only</h3>
@@ -845,21 +925,36 @@ html[data-theme="rpg"] {
 
     </section>
 
-    <!-- History Chart placeholder -->
+    <!-- Usage trend: increase per period (bars), weekly total (line) and even pace (dashed) -->
     <section class="bg-surface-container-low p-6 rounded-xl border border-outline-variant/10">
-      <div class="flex items-center justify-between mb-4">
-        <div style="display:flex;align-items:center;gap:16px;flex-wrap:wrap;">
-          <span class="text-[10px] font-bold text-on-surface-variant tracking-widest uppercase">Usage History (24h)</span>
-          <span style="display:flex;align-items:center;gap:4px;font-size:11px;color:#49e095;"><span style="width:8px;height:8px;border-radius:2px;background:#49e095;display:inline-block;"></span>Session (5h)</span>
-          <span style="font-size:10px;color:#444;">hover for details</span>
+      <div class="flex items-center justify-between mb-3 gap-3 flex-wrap">
+        <span id="trend-title" class="text-[10px] font-bold text-on-surface-variant tracking-widest uppercase">Usage per hour (24h)</span>
+        <div class="flex items-center gap-3 flex-wrap">
+          <span id="trend-total" class="text-[10px] text-on-surface-variant font-mono"></span>
+          <div class="flex rounded-lg overflow-hidden border border-outline-variant/30 text-[10px] font-bold">
+            <button type="button" class="trend-range px-2 py-1" data-range="24h" onclick="setTrendRange('24h')">24H</button>
+            <button type="button" class="trend-range px-2 py-1" data-range="7d" onclick="setTrendRange('7d')">7D</button>
+          </div>
         </div>
-        <span class="text-[10px] text-on-surface-variant">Auto-updates every 30s</span>
       </div>
-      <div id="history-bars" class="flex items-end gap-px h-48">
-        <!-- Bars injected by JS -->
+      <div class="mb-3" style="display:flex;align-items:center;gap:6px 14px;flex-wrap:wrap;font-size:11px;">
+        <span style="display:flex;align-items:center;gap:4px;color:#60a5fa;"><span class="bar-series" style="width:8px;height:8px;border-radius:2px;display:inline-block;"></span><span id="trend-legend-used">Used per hour (% of weekly limit)</span></span>
+        <span style="display:flex;align-items:center;gap:4px;color:#a78bfa;"><span class="legend-line"></span><span id="trend-legend-cum">Weekly total</span></span>
+        <span style="display:flex;align-items:center;gap:4px;color:#9ca3af;"><span class="legend-line pace"></span><span id="trend-legend-pace">Even pace</span></span>
+        <span style="display:flex;align-items:center;gap:4px;color:#f472b6;"><span style="width:8px;height:8px;border-radius:2px;background:#f472b6;display:inline-block;"></span><span id="trend-legend-reset">weekly reset</span></span>
       </div>
-      <div class="flex justify-between mt-2">
-        <span class="text-[9px] text-on-surface-variant">24h ago</span>
+      <div class="trend-plot">
+        <div id="trend-axis-left" class="trend-axis left" title="Scale of the bars"></div>
+        <div class="trend-area">
+          <div id="history-bars" class="flex items-end gap-px h-full">
+            <!-- Bars injected by JS -->
+          </div>
+          <svg id="trend-lines" class="trend-lines" viewBox="0 0 24 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+        </div>
+        <div id="trend-axis-right" class="trend-axis right" title="Scale of the weekly total and pace lines"></div>
+      </div>
+      <div class="flex justify-between mt-2" style="padding:0 34px;">
+        <span id="trend-start-label" class="text-[9px] text-on-surface-variant">24h ago</span>
         <span class="text-[9px] text-on-surface-variant">Now</span>
       </div>
     </section>
@@ -870,23 +965,22 @@ html[data-theme="rpg"] {
 <script>
 let refreshTimer = null;
 
-function getColor(pct) {
+// Session gone (password changed, cookie expired): go to the login page instead of showing errors.
+async function apiFetch(url, init) {
+  const res = await fetch(url, init);
+  if (res.status === 401) location.href = '/login?next=' + encodeURIComponent(location.pathname);
+  return res;
+}
+
+// The only usage thresholds on the page: under 60% green, under 80% yellow, otherwise red.
+function usageLevel(pct) {
   if (pct < 60) return 'green';
   if (pct < 80) return 'yellow';
   return 'red';
 }
 
-function getBarClass(pct) {
-  if (pct < 60) return 'bar-green';
-  if (pct < 80) return 'bar-yellow';
-  return 'bar-red';
-}
-
-function getTextClass(pct) {
-  if (pct < 60) return 'text-green';
-  if (pct < 80) return 'text-yellow';
-  return 'text-red';
-}
+function getBarClass(pct) { return 'bar-' + usageLevel(pct); }
+function getTextClass(pct) { return 'text-' + usageLevel(pct); }
 
 function formatCountdown(isoStr) {
   if (!isoStr) return '—';
@@ -928,223 +1022,299 @@ function updateBar(barId, textId, pct, suffix='%') {
   text.className = 'text-xs font-mono ' + getTextClass(clampedPct);
 }
 
-function updateBadge(badgeId, pct, bgColor) {
-  const badge = document.getElementById(badgeId);
-  const clampedPct = Math.min(Math.max(pct || 0, 0), 100);
-  badge.textContent = `${clampedPct.toFixed(1)}% used`;
+function escapeHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-function renderHistory(rows) {
+function setVisible(id, visible) {
+  const el = document.getElementById(id);
+  if (el) el.style.display = visible ? '' : 'none';
+}
+
+let _trendRange = localStorage.getItem('claude-usage-trend-range') || '24h';
+
+function setTrendRange(range) {
+  _trendRange = range;
+  localStorage.setItem('claude-usage-trend-range', range);
+  fetchHistory();
+}
+
+function formatBucketTime(iso, withDate) {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false });
+  return withDate ? d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ' ' + time : time;
+}
+
+// Cumulative-line segments: consecutive buckets that have data. A bucket without samples breaks
+// the line instead of drawing a straight line through the gap.
+function trendSegments(buckets) {
+  const segments = [];
+  let cur = null;
+  for (const b of buckets) {
+    if (b.samples > 0 && b.weekly_pct !== null && b.weekly_pct !== undefined) {
+      if (!cur) segments.push(cur = []);
+      cur.push(b);
+    } else {
+      cur = null;
+    }
+  }
+  return segments;
+}
+
+// "ahead of pace" when the weekly total is above even usage right now.
+function paceHint(trend) {
+  if (!hasValue(trend.latest_pct) || !hasValue(trend.pace_now_pct)) return '';
+  const diff = trend.latest_pct - trend.pace_now_pct;
+  const word = diff > 1 ? 'ahead of pace' : diff < -1 ? 'under pace' : 'on pace';
+  return `${word} (${trend.latest_pct.toFixed(0)}% vs ${trend.pace_now_pct.toFixed(0)}%)`;
+}
+
+// Hover details of one bucket: increase in the period, weekly total at its end, even pace then.
+function trendTooltipHtml(b, is7d) {
+  const weekly = _windowLabels.weekly;
+  const label = `${formatBucketTime(b.start, is7d)} – ${formatBucketTime(b.end, false)}`;
+  const resetLabel = b.reset ? ` <span style="color:#f472b6;font-size:9px">(${escapeHtml(weekly.toLowerCase())} reset)</span>` : '';
+  const paceRow = hasValue(b.pace_pct)
+    ? `<div class="tt-row"><span class="tt-label">Even pace</span><span class="tt-val pace">${b.pace_pct.toFixed(1)}%</span></div>` : '';
+  return `<div class="tt-time">${label}${resetLabel}</div>` + (b.samples > 0
+    ? `<div class="tt-row"><span class="tt-label">Used in period</span><span class="tt-val series">+${b.delta.toFixed(1)}%</span></div>
+       <div class="tt-row"><span class="tt-label">${escapeHtml(weekly)} total at end</span><span class="tt-val cum">${(b.weekly_pct ?? 0).toFixed(1)}%</span></div>`
+    : `<div class="tt-row"><span class="tt-label" style="color:#888">No data</span></div>`) + paceRow;
+}
+
+function renderTrend(trend) {
   const container = document.getElementById('history-bars');
-  if (!rows || rows.length === 0) {
-    container.innerHTML = '<span class="text-[10px] text-on-surface-variant">No history yet</span>';
+  const lines = document.getElementById('trend-lines');
+  const axisLeft = document.getElementById('trend-axis-left');
+  const axisRight = document.getElementById('trend-axis-right');
+  document.querySelectorAll('.trend-range').forEach(b => {
+    const active = b.dataset.range === _trendRange;
+    b.style.background = active ? 'rgba(249,115,22,0.15)' : 'transparent';
+    b.style.color = active ? '#f97316' : '#e0c0b1';
+  });
+  const is7d = _trendRange === '7d';
+  const weekly = _windowLabels.weekly;
+  const period = is7d ? '6h' : 'hour';
+  document.getElementById('trend-title').textContent = is7d ? 'Usage per 6 hours (7d)' : 'Usage per hour (24h)';
+  document.getElementById('trend-start-label').textContent = is7d ? '7d ago' : '24h ago';
+  document.getElementById('trend-legend-used').textContent = `Used per ${period} (% of ${weekly.toLowerCase()} limit)`;
+  document.getElementById('trend-legend-cum').textContent = `${weekly} total`;
+  document.getElementById('trend-legend-pace').textContent = 'Even pace';
+  document.getElementById('trend-legend-reset').textContent = `${weekly.toLowerCase()} reset`;
+  if (!trend || !trend.buckets || trend.buckets.every(b => b.samples === 0)) {
+    document.getElementById('trend-total').textContent = '';
+    lines.innerHTML = '';
+    axisLeft.innerHTML = '';
+    axisRight.innerHTML = '';
+    container.innerHTML = `<span class="text-[10px] text-on-surface-variant">No ${escapeHtml(weekly.toLowerCase())} usage data in this range yet</span>`;
     return;
   }
+  const hint = paceHint(trend);
+  document.getElementById('trend-total').textContent = `+${trend.total_delta.toFixed(1)}% in ${is7d ? '7d' : '24h'}` + (hint ? ` · ${hint}` : '');
 
+  // Bars: scaled to the busiest bucket (at least 1%) so small differences are still visible.
+  const max = Math.max(1, ...trend.buckets.map(b => b.delta));
+  const fmtMax = max >= 10 ? max.toFixed(0) : max.toFixed(1);
+  axisLeft.innerHTML = `<span style="top:0">+${fmtMax}%</span><span style="top:50%">+${(max / 2 >= 10 ? (max / 2).toFixed(0) : (max / 2).toFixed(1))}%</span><span style="top:100%">0</span>`;
+  axisRight.innerHTML = `<span style="top:0">100%</span><span style="top:50%">50%</span><span style="top:100%">0%</span>`;
   const tooltip = document.getElementById('history-tooltip');
-  container.innerHTML = rows.map((r, i) => {
-    const hasData = r.snapshot_count > 0;
-    const sessionPct = r.five_hour_pct || 0;
-    const weeklyPct = r.seven_day_pct || 0;
-    const sonnetPct = r.seven_day_sonnet_pct || 0;
-    // Use actual % directly — max 100%, min 4% if has data
-    const normH = hasData ? Math.max(sessionPct, sessionPct > 0 ? 4 : 0) : 0;
-    // Pink = LAST bar before session reset
-    // Round resets_at to nearest hour, check if it equals slot_end
-    const isResetHour = (() => {
-      if (!r.session_resets_at) return false;
-      const resetT = new Date(r.session_resets_at);
-      // Round to nearest hour (e.g. 05:59:59 → 06:00, 10:00:00.4 → 10:00)
-      const rounded = new Date(Math.round(resetT.getTime() / 3600000) * 3600000);
-      const slotT = new Date(r.timestamp + '+00:00');
-      const slotEnd = new Date(slotT.getTime() + 60 * 60 * 1000);
-      return rounded.getTime() === slotEnd.getTime();
-    })();
-    const colorClass = !hasData ? 'bg-surface-container-highest' : isResetHour ? 'bar-pink' : getBarClass(sessionPct);
-    const opacity = hasData ? 'opacity-90' : 'opacity-0';
-
-    return `<div class="history-bar-wrap" data-idx="${i}" data-reset="${isResetHour}">
-      <div class="${colorClass} ${opacity} rounded-t transition-all w-full" style="height:${normH}%"></div>
+  container.innerHTML = trend.buckets.map((b, i) => {
+    const h = b.delta > 0 ? Math.max(3, (b.delta / max) * 100) : (b.samples > 0 ? 1 : 0);
+    const color = b.reset ? 'bar-pink' : b.delta > 0 ? 'bar-series' : 'bg-surface-container-highest';
+    const opacity = b.samples > 0 ? 'opacity-90' : 'opacity-0';
+    return `<div class="history-bar-wrap" data-idx="${i}" style="height:100%">
+      <div class="${color} ${opacity} rounded-t transition-all w-full" style="height:${h}%"></div>
     </div>`;
   }).join('');
 
-  // Restore .history-bar-wrap height to 100% via inline
-  container.querySelectorAll('.history-bar-wrap').forEach(el => {
-    el.style.height = '100%';
-  });
+  // Lines: x in bucket units from the start of the range, y = 100 − weekly %.
+  const n = trend.buckets.length;
+  const t0 = Date.parse(trend.buckets[0].start);
+  const bucketMs = (Date.parse(trend.buckets[0].end) - t0) || 1;
+  const xOf = (iso) => Math.min(n, Math.max(0, (Date.parse(iso) - t0) / bucketMs));
+  const yOf = (pct) => 100 - Math.min(100, Math.max(0, pct));
+  const pt = (x, pct) => `${x.toFixed(3)},${yOf(pct).toFixed(2)}`;
+  const svg = [
+    `<line class="trend-grid" x1="0" x2="${n}" y1="50" y2="50" vector-effect="non-scaling-stroke"/>`,
+    `<line class="trend-grid" x1="0" x2="${n}" y1="0" y2="0" vector-effect="non-scaling-stroke"/>`,
+  ];
+  if (trend.pace) {
+    svg.push(`<polyline class="trend-pace" points="${pt(xOf(trend.pace.from.ts), trend.pace.from.pct)} ${pt(xOf(trend.pace.to.ts), trend.pace.to.pct)}" vector-effect="non-scaling-stroke"/>`);
+  }
+  for (const seg of trendSegments(trend.buckets)) {
+    // a lone point gets a short tick across its bucket so it stays visible
+    const pts = seg.length === 1
+      ? [[Math.max(0, xOf(seg[0].weekly_ts) - 0.35), seg[0].weekly_pct], [Math.min(n, xOf(seg[0].weekly_ts) + 0.35), seg[0].weekly_pct]]
+      : seg.map(b => [xOf(b.weekly_ts), b.weekly_pct]);
+    svg.push(`<polyline class="trend-cum" points="${pts.map(([x, p]) => pt(x, p)).join(' ')}" vector-effect="non-scaling-stroke"/>`);
+  }
+  lines.setAttribute('viewBox', `0 0 ${n} 100`);
+  lines.innerHTML = svg.join('');
 
-  const wraps = container.querySelectorAll('.history-bar-wrap');
-  wraps.forEach(el => {
-    const idx = parseInt(el.dataset.idx);
-    const r = rows[idx];
-    el.addEventListener('mouseenter', (e) => {
-      // Display in UTC+7
-      const t = new Date(r.timestamp + '+00:00');
-      const t7 = new Date(t.getTime() + 7 * 60 * 60 * 1000);
-      const timeStr = t7.toISOString().slice(11, 16);
-      const dateStr = t7.toISOString().slice(5, 10).replace('-', ' ').replace('03', 'Mar').replace('04', 'Apr').replace('01','Jan').replace('02','Feb');
-      const hasData = r.snapshot_count > 0;
-      const resetLabel = el.dataset.reset === 'true' ? ' <span style="color:#f472b6;font-size:9px">(before reset)</span>' : '';
-      tooltip.innerHTML = `<div class="tt-time">${dateStr} ${timeStr}${resetLabel}</div>` + (hasData
-        ? `<div class="tt-row"><span class="tt-label">Session (5h)</span><span class="tt-val green">${(r.five_hour_pct||0).toFixed(1)}%</span></div>
-           <div class="tt-row"><span class="tt-label">Weekly all</span><span class="tt-val yellow">${(r.seven_day_pct||0).toFixed(1)}%</span></div>
-           <div class="tt-row"><span class="tt-label">Sonnet</span><span class="tt-val purple">${(r.seven_day_sonnet_pct||0).toFixed(1)}%</span></div>
-`
-        : `<div class="tt-row"><span class="tt-label" style="color:#888">No data</span></div>`);
+  container.querySelectorAll('.history-bar-wrap').forEach(el => {
+    const b = trend.buckets[parseInt(el.dataset.idx)];
+    el.addEventListener('mouseenter', () => {
+      tooltip.innerHTML = trendTooltipHtml(b, is7d);
       tooltip.style.display = 'block';
     });
     el.addEventListener('mousemove', (e) => {
-      tooltip.style.left = Math.min(e.clientX + 12, window.innerWidth - 180) + 'px';
-      tooltip.style.top = Math.max(e.clientY - 90, 8) + 'px';
+      tooltip.style.left = Math.min(e.clientX + 12, window.innerWidth - 200) + 'px';
+      tooltip.style.top = Math.max(e.clientY - 80, 8) + 'px';
     });
     el.addEventListener('mouseleave', () => { tooltip.style.display = 'none'; });
   });
 }
 
-function renderStatus(s) {
-  if (!s) return;
-  const banner = document.getElementById('status-banner');
-  const dot = document.getElementById('status-dot');
-  const text = document.getElementById('status-text');
-  const incident = document.getElementById('status-incident');
+// Every field is written on every render (with "—" when the selected account has no value),
+// so nothing from the previously selected account survives an account switch.
+const EMPTY_USAGE = {
+  five_hour_pct: null, five_hour_resets_at: null,
+  seven_day_pct: null, seven_day_resets_at: null, seven_day_sonnet_pct: null,
+};
+let _loadSeq = 0;
+let _windowLabels = { session: '5-hour', weekly: 'Weekly' };
 
-  const cls = s.indicator === 'none' ? 'operational' : s.indicator;
-  dot.className = 'status-dot ' + cls;
-  text.textContent = s.description || 'All Systems Operational';
+const hasValue = (v) => v !== null && v !== undefined;
+const usedText = (pct) => hasValue(pct) ? `${pct.toFixed(1)}% used` : '—% used';
 
-  const compsEl = banner.querySelector('.status-components');
-  compsEl.innerHTML = (s.components || []).map(c => {
-    const shortName = c.name
-      .replace('Claude API (api.anthropic.com)', 'API')
-      .replace('platform.claude.com', 'Console');
-    const dotCls = c.status.replace(/ /g, '_');
-    return `<span class="comp-pill"><span class="comp-dot ${dotCls}"></span>${shortName}</span>`;
-  }).join('');
-
-  if (s.incidents && s.incidents.length > 0) {
-    incident.style.display = 'block';
-    incident.textContent = '\u26a0 ' + s.incidents[0].name;
-  } else {
-    incident.style.display = 'none';
+function renderWindowStatus(textId, label, pct, okWord, warnWord) {
+  const el = document.getElementById(textId);
+  const icon = el.previousElementSibling;
+  if (!hasValue(pct)) {
+    el.textContent = `${label}: no data`;
+    icon.textContent = 'help';
+    icon.className = 'material-symbols-outlined text-on-surface-variant text-xs mt-0.5';
+    return;
   }
+  const level = usageLevel(pct);
+  const [word, iconName, iconCls] = {
+    green: [okWord, 'check_circle', 'text-tertiary'],
+    yellow: [warnWord, 'warning', 'text-yellow'],
+    red: ['critical!', 'error', 'text-red'],
+  }[level];
+  el.innerHTML = `${label} at <span class="text-${level} font-bold">${pct.toFixed(1)}%</span> — ${word}`;
+  icon.textContent = iconName;
+  icon.className = `material-symbols-outlined ${iconCls} text-xs mt-0.5`;
+}
+
+function renderUsage(json, d) {
+  const w = json.windows || {};
+  const providerName = json.provider === 'gpt' ? 'ChatGPT' : 'Claude';
+  document.getElementById('account-label').textContent = json.account_name ? ` · ${json.account_name} (${providerName})` : '';
+
+  // Session window: Claude dropped it for verified Ultra plans, a ChatGPT Pro plan only has a
+  // 7-day window. Hide it instead of showing 0%.
+  const hasSession = hasValue(d.five_hour_pct);
+  setVisible('session-card', hasSession);
+  setVisible('session-reset-row', hasSession);
+  setVisible('session-status-row', hasSession);
+  document.getElementById('weekly-card').classList.toggle('md:col-span-2', !hasSession);
+  // Window names ("5-hour", "Weekly", "30-day"…) come from the server's windowLabel().
+  _windowLabels = { session: w.session || 'Session', weekly: w.weekly || 'Long-window' };
+  document.getElementById('session-title').textContent = `Current Session (${_windowLabels.session} window)`;
+  document.getElementById('session-reset-label').textContent = `${_windowLabels.session} Reset`;
+  document.getElementById('weekly-title').textContent = `${_windowLabels.weekly} · All Models`;
+  document.getElementById('weekly-reset-label').textContent = `${_windowLabels.weekly} Reset`;
+  const hasSonnet = hasValue(d.seven_day_sonnet_pct);
+  setVisible('sonnet-card', hasSonnet);
+  document.getElementById('reset-card').classList.toggle('md:col-span-2', !hasSonnet);
+
+  document.getElementById('last-updated').textContent = new Date().toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', hour12: false });
+  document.getElementById('next-scrape').textContent = formatNextScrape(json.next_fetch_at);
+
+  // Session
+  const sessionPct = hasValue(d.five_hour_pct) ? d.five_hour_pct : null;
+  updateBar('session-bar', 'session-pct-text', sessionPct);
+  document.getElementById('session-resets').innerHTML = `Resets in <span class="badge-time">${formatCountdown(d.five_hour_resets_at).replace(/^in /, '')}</span>`;
+  document.getElementById('session-badge').textContent = usedText(sessionPct);
+  document.getElementById('session-reset-abs').textContent = formatAbsTime(d.five_hour_resets_at);
+
+  // Weekly
+  const weeklyPct = hasValue(d.seven_day_pct) ? d.seven_day_pct : null;
+  updateBar('weekly-bar', 'weekly-pct-text', weeklyPct);
+  const weeklyResetDate = d.seven_day_resets_at ? new Date(d.seven_day_resets_at).toLocaleDateString([], { weekday:'short', hour:'2-digit', minute:'2-digit' }) : '—';
+  document.getElementById('weekly-resets').innerHTML = `Resets <span class="badge-time">${weeklyResetDate}</span>`;
+  const weeklyBadge = document.getElementById('weekly-badge');
+  weeklyBadge.textContent = usedText(weeklyPct);
+  weeklyBadge.className = `${hasValue(weeklyPct) ? 'pill-' + usageLevel(weeklyPct) : 'bg-surface-container-highest text-on-surface-variant'} px-2 py-0.5 rounded text-[10px] font-bold tracking-tighter uppercase`;
+  document.getElementById('weekly-reset-abs').textContent = formatAbsTime(d.seven_day_resets_at);
+
+  // Sonnet
+  const sonnetPct = hasValue(d.seven_day_sonnet_pct) ? d.seven_day_sonnet_pct : null;
+  const clampedSonnet = Math.min(Math.max(sonnetPct || 0, 0), 100);
+  document.getElementById('sonnet-bar').style.width = clampedSonnet + '%';
+  document.getElementById('sonnet-pct-text').textContent = hasValue(sonnetPct) ? `${sonnetPct.toFixed(1)}% utilized` : '—% utilized';
+  document.getElementById('sonnet-badge').textContent = usedText(sonnetPct);
+
+  renderWindowStatus('session-status-text', 'Session', sessionPct, 'healthy', 'watch it');
+  renderWindowStatus('weekly-status-text', _windowLabels.weekly, weeklyPct, 'on track', 'pace it');
 }
 
 async function loadData() {
+  const seq = ++_loadSeq;
   try {
-    const res = await fetch('/api/usage' + getAccountParam());
+    const res = await apiFetch('/api/usage' + getAccountParam());
     const json = await res.json();
+    if (seq !== _loadSeq) return; // a newer request (another account) owns the screen
 
     document.getElementById('loading').classList.add('hidden');
     document.getElementById('error-state').classList.add('hidden');
     document.getElementById('main-content').classList.remove('hidden');
 
     if (!json.ok || !json.data) {
-      showError('No data available yet. Waiting for first fetch...');
+      renderUsage(json, EMPTY_USAGE);
+      renderTrend(null);
+      showError(json.error ? `No data yet: ${json.error}` : 'No data available yet. Waiting for first fetch...');
       return;
     }
-
-    const d = json.data;
-    const now = new Date();
-
-    // Render Claude status banner
-    renderStatus(json.claude_status);
-
-    // Last updated
-    document.getElementById('last-updated').textContent = now.toLocaleTimeString('en-GB', { hour:'2-digit', minute:'2-digit', hour12: false });
-
-    // Next scrape countdown
-    document.getElementById('next-scrape').textContent = formatNextScrape(json.next_fetch_at);
-
-    // Session (5h window)
-    const sessionPct = d.five_hour_pct;
-    updateBar('session-bar', 'session-pct-text', sessionPct);
-    // Override session text color for orange primary bar
-    if (sessionPct !== null) {
-      const sessionBar = document.getElementById('session-bar');
-      sessionBar.className = 'h-full transition-all duration-700 ' + getBarClass(sessionPct);
-    }
-    const sessionCountdown = formatCountdown(d.five_hour_resets_at);
-    const sessionTimeVal = sessionCountdown.replace(/^in /, '');
-    document.getElementById('session-resets').innerHTML = `Resets in <span class="badge-time">${sessionTimeVal}</span>`;
-    document.getElementById('session-badge').textContent = sessionPct !== null ? `${sessionPct.toFixed(1)}% used` : '—% used';
-
-    const sessionResetAbs = formatAbsTime(d.five_hour_resets_at);
-    document.getElementById('session-reset-abs').textContent = sessionResetAbs;
-
-    // Weekly
-    const weeklyPct = d.seven_day_pct;
-    const weeklyBar = document.getElementById('weekly-bar');
-    const weeklyPctText = document.getElementById('weekly-pct-text');
-    const clampedWeekly = Math.min(Math.max(weeklyPct || 0, 0), 100);
-    weeklyBar.style.width = clampedWeekly + '%';
-    weeklyBar.className = 'h-full transition-all duration-700 ' + getBarClass(clampedWeekly);
-    weeklyPctText.textContent = weeklyPct !== null ? `${weeklyPct.toFixed(1)}% utilized` : '—';
-    weeklyPctText.className = 'text-xs font-mono ' + getTextClass(clampedWeekly);
-
-    const weeklyResetDate = d.seven_day_resets_at ? new Date(d.seven_day_resets_at).toLocaleDateString([], { weekday:'short', hour:'2-digit', minute:'2-digit' }) : '—';
-    document.getElementById('weekly-resets').innerHTML = `Resets <span class="badge-time">${weeklyResetDate}</span>`;
-    document.getElementById('weekly-badge').textContent = weeklyPct !== null ? `${weeklyPct.toFixed(1)}% used` : '—% used';
-    document.getElementById('weekly-reset-abs').textContent = formatAbsTime(d.seven_day_resets_at);
-
-    // Sonnet
-    const sonnetPct = d.seven_day_sonnet_pct;
-    const sonnetBar = document.getElementById('sonnet-bar');
-    const clampedSonnet = Math.min(Math.max(sonnetPct || 0, 0), 100);
-    sonnetBar.style.width = clampedSonnet + '%';
-    document.getElementById('sonnet-pct-text').textContent = sonnetPct !== null ? `${sonnetPct.toFixed(1)}% utilized` : '—% utilized';
-    document.getElementById('sonnet-badge').textContent = sonnetPct !== null ? `${sonnetPct.toFixed(1)}% used` : '—% used';
-
-    // Status text
-    const sessionStatusEl = document.getElementById('session-status-text');
-    const sessionIcon = sessionStatusEl.previousElementSibling;
-    if (sessionPct !== null) {
-      if (sessionPct < 60) {
-        sessionStatusEl.innerHTML = `Session at <span class="text-green font-bold">${sessionPct.toFixed(1)}%</span> — healthy`;
-        sessionIcon.textContent = 'check_circle';
-        sessionIcon.className = 'material-symbols-outlined text-tertiary text-xs mt-0.5';
-      } else if (sessionPct < 80) {
-        sessionStatusEl.innerHTML = `Session at <span class="text-yellow font-bold">${sessionPct.toFixed(1)}%</span> — watch it`;
-        sessionIcon.textContent = 'warning';
-        sessionIcon.className = 'material-symbols-outlined text-[#facc15] text-xs mt-0.5';
-      } else {
-        sessionStatusEl.innerHTML = `Session at <span class="text-red font-bold">${sessionPct.toFixed(1)}%</span> — critical!`;
-        sessionIcon.textContent = 'error';
-        sessionIcon.className = 'material-symbols-outlined text-red text-xs mt-0.5';
-      }
-    }
-
-    const weeklyStatusEl = document.getElementById('weekly-status-text');
-    const weeklyIcon = weeklyStatusEl.previousElementSibling;
-    if (weeklyPct !== null) {
-      if (weeklyPct < 60) {
-        weeklyStatusEl.innerHTML = `Weekly at <span class="text-green font-bold">${weeklyPct.toFixed(1)}%</span> — on track`;
-        weeklyIcon.textContent = 'check_circle';
-        weeklyIcon.className = 'material-symbols-outlined text-tertiary text-xs mt-0.5';
-      } else if (weeklyPct < 80) {
-        weeklyStatusEl.innerHTML = `Weekly at <span class="text-yellow font-bold">${weeklyPct.toFixed(1)}%</span> — pace it`;
-        weeklyIcon.textContent = 'warning';
-        weeklyIcon.className = 'material-symbols-outlined text-[#facc15] text-xs mt-0.5';
-      } else {
-        weeklyStatusEl.innerHTML = `Weekly at <span class="text-red font-bold">${weeklyPct.toFixed(1)}%</span> — critical!`;
-        weeklyIcon.textContent = 'error';
-        weeklyIcon.className = 'material-symbols-outlined text-red text-xs mt-0.5';
-      }
-    }
-
-    // Load history
+    renderUsage(json, json.data);
     fetchHistory();
-
   } catch (err) {
-    showError('Network error: ' + err.message);
+    if (seq === _loadSeq) showError('Network error: ' + err.message);
   }
 }
 
+let _historySeq = 0;
+
 async function fetchHistory() {
+  const seq = ++_historySeq;
   try {
-    const res = await fetch('/api/history' + getAccountParam());
+    const sep = getAccountParam() ? '&' : '?';
+    const res = await apiFetch('/api/trend' + getAccountParam() + sep + 'range=' + encodeURIComponent(_trendRange));
     const json = await res.json();
-    renderHistory(json.data);
+    if (seq === _historySeq) renderTrend(json.data);
   } catch (e) {}
+}
+
+// Claude and OpenAI service status (Statuspage feeds, fetched and cached by the server).
+function renderStatus(prefix, s) {
+  const st = s || { indicator: 'unknown', description: 'Status unknown', components: [], incidents: [] };
+  const known = ['none', 'minor', 'major', 'critical', 'maintenance'];
+  const cls = st.indicator === 'none' ? 'operational' : known.includes(st.indicator) ? st.indicator : 'unknown';
+  document.getElementById(`${prefix}-status-dot`).className = 'status-dot ' + cls;
+  document.getElementById(`${prefix}-status-text`).textContent = st.description || 'Status unknown';
+  document.getElementById(`${prefix}-status-components`).innerHTML = (st.components || []).map(c =>
+    `<span class="comp-pill"><span class="comp-dot ${escapeHtml(String(c.status).replace(/ /g, '_'))}"></span>${escapeHtml(c.name)}</span>`
+  ).join('');
+  const incident = document.getElementById(`${prefix}-status-incident`);
+  if (st.incidents && st.incidents.length > 0) {
+    incident.style.display = 'block';
+    incident.textContent = '⚠ ' + st.incidents[0].name;
+  } else {
+    incident.style.display = 'none';
+  }
+}
+
+async function loadStatus() {
+  try {
+    const res = await apiFetch('/api/status');
+    const json = await res.json();
+    renderStatus('claude', json.claude);
+    renderStatus('openai', json.openai);
+  } catch (e) {
+    renderStatus('claude', null);
+    renderStatus('openai', null);
+  }
 }
 
 function showError(msg) {
@@ -1159,7 +1329,7 @@ async function manualScrape() {
   btn.disabled = true;
   btn.textContent = 'Fetching...';
   try {
-    const res = await fetch('/api/scrape', { method: 'POST' });
+    const res = await apiFetch('/api/scrape', { method: 'POST' });
     await res.json();
     await loadData();
   } catch (e) {
@@ -1191,14 +1361,12 @@ function buildDonutSvg(pct) {
   const offset = circumference - arcLen;
   const theme = document.documentElement.dataset.theme || 'default';
 
-  // Color based on percentage
-  let color = '#49e095'; // green
-  if (clampedPct >= 80) color = '#ef4444'; // red
-  else if (clampedPct >= 60) color = '#facc15'; // yellow
+  const level = usageLevel(clampedPct);
+  const color = { green: '#49e095', yellow: '#facc15', red: '#ef4444' }[level];
 
   if (theme === 'rpg') {
     // RPG: pixel gold color, square linecap, dashed segments only within active arc
-    const rpgColor = clampedPct >= 80 ? '#F83800' : clampedPct >= 60 ? '#F8B800' : '#40C040';
+    const rpgColor = { green: '#40C040', yellow: '#F8B800', red: '#F83800' }[level];
     const trackColor = '#1A1A2E';
     // Dash: 5px on, 3px off — clamp total to arcLen so dashes don't overflow into empty track
     const dashOn = 5, dashOff = 3, dashUnit = dashOn + dashOff;
@@ -1264,7 +1432,7 @@ function buildDonutSvg(pct) {
 
 async function loadAccountsSummary() {
   try {
-    const res = await fetch('/api/accounts-summary');
+    const res = await apiFetch('/api/accounts-summary');
     const accounts = await res.json();
     renderAccountOverviewBar(accounts);
   } catch (e) {}
@@ -1282,17 +1450,23 @@ function renderAccountOverviewBar(accounts) {
   bar.style.display = 'flex';
   bar.innerHTML = accounts.map(acc => {
     const isActive = acc.id === _currentAccountId;
-    const pctLabel = acc.session_pct !== null ? `${acc.session_pct.toFixed(0)}%` : '—';
-    const resetLabel = acc.session_pct !== null ? `Resets in ${formatResetCountdown(acc.session_resets_at)}` : '—';
-    const donutSvg = buildDonutSvg(acc.session_pct);
-    return `<div class="account-mini-card${isActive ? ' active' : ''}" onclick="selectAccount('${acc.id}')">
+    // Show the session window when the plan has one, otherwise the weekly limit.
+    const useSession = acc.session_pct !== null && acc.session_pct !== undefined;
+    const pct = useSession ? acc.session_pct : acc.weekly_pct;
+    const resetsAt = useSession ? acc.session_resets_at : acc.weekly_resets_at;
+    const pctLabel = pct !== null ? `${pct.toFixed(0)}%` : '—';
+    const resetLabel = acc.last_error ? '⚠ fetch failed' : pct !== null ? `Resets in ${formatCountdown(resetsAt).replace(/^in /, '')}` : 'no usage data';
+    const win = useSession ? `${acc.windows?.session || ''} session` : (acc.windows?.weekly || 'weekly');
+    const typeLabel = ((acc.provider === 'gpt' ? 'GPT · ' : '') + win).toUpperCase();
+    const donutSvg = buildDonutSvg(pct);
+    return `<div class="account-mini-card${isActive ? ' active' : ''}" data-account="${escapeHtml(acc.id)}" onclick="selectAccount(this.dataset.account)">
       <div class="mini-donut-wrap">
         ${donutSvg}
         <div class="mini-donut-label">${pctLabel}</div>
       </div>
-      <div class="mini-name">${acc.name}</div>
-      <div class="mini-type-label">5H SESSION</div>
-      <div class="mini-reset">${resetLabel}</div>
+      <div class="mini-name">${escapeHtml(acc.name)}</div>
+      <div class="mini-type-label">${typeLabel}</div>
+      <div class="mini-reset">${escapeHtml(resetLabel)}</div>
     </div>`;
   }).join('');
 }
@@ -1303,13 +1477,15 @@ function renderAccountOverviewBar(accounts) {
   await initAccountSwitcher();
   loadData();
   loadAccountsSummary();
+  loadStatus();
   // Auto-refresh every 30s
   setInterval(loadData, 30000);
   setInterval(loadAccountsSummary, 30000);
+  setInterval(loadStatus, 30000);
   // Update next-scrape countdown every 10s
   setInterval(async () => {
     try {
-      const res = await fetch('/api/health' + getAccountParam());
+      const res = await apiFetch('/api/health' + getAccountParam());
       const json = await res.json();
       document.getElementById('next-scrape').textContent = formatNextScrape(json.next_fetch_at);
     } catch(e) {}
@@ -1323,13 +1499,14 @@ let _currentAccountId = null;
 
 async function initAccountSwitcher() {
   try {
-    const res = await fetch('/api/accounts');
+    const res = await apiFetch('/api/accounts');
     _accounts = await res.json();
   } catch (e) {
     _accounts = [{ id: 'default', name: 'Default' }];
   }
 
   // Restore from localStorage
+  if (!Array.isArray(_accounts)) _accounts = [];
   const saved = localStorage.getItem('claude-usage-account');
   const match = _accounts.find(a => a.id === saved);
   _currentAccountId = match ? match.id : (_accounts[0]?.id || 'default');

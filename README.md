@@ -1,75 +1,55 @@
 # Claude Code Usage Dashboard
 
-A real-time utilization monitor for Claude Code (claude.ai) subscriptions. Tracks token usage, cost, and session limits via Anthropic's internal API, with a dark-themed web dashboard and an optional retro pixel theme.
+A real-time utilization monitor for Claude (claude.ai) and ChatGPT (Codex) subscriptions. Tracks session and weekly limits for several accounts, with a dark-themed web dashboard and optional retro / RPG themes.
 
-![Dashboard](https://img.shields.io/badge/stack-Node.js%20%7C%20SQLite%20%7C%20Express-blue)
+![Dashboard](https://img.shields.io/badge/stack-Node.js%20%7C%20Postgres%20%7C%20Express-blue)
 ![License](https://img.shields.io/badge/license-MIT-green)
 
 ---
 
 ## Features
 
-- **Real-time usage tracking** — Session (5h window), Weekly All Models, Sonnet-only utilization
-- **Auto-refresh** every 30 seconds (dashboard) + configurable fetch interval (default 5 min)
-- **SQLite storage** — 7-day snapshot history with burn rate & prediction
-- **Claude API Status** — full-width banner from `status.claude.com` (live component health)
-- **History chart** — 24h bar chart with hover tooltips
-- **Theme switcher** — 🌙 Default dark theme ↔ 🎮 Retro pixel theme (persisted via localStorage)
-- **24-hour time format** throughout
-- **Docker ready** — `Dockerfile` + `docker-compose.yml` with Caddy network support
-
----
-
-## Prerequisites
-
-- Node.js 22+
-- A valid `claude.ai` session cookie (`SESSION_KEY`)
-- Your Anthropic Org UUID (`ORG_ID`)
-
-### Getting your credentials
-
-1. Open [claude.ai](https://claude.ai) → DevTools → Application → Cookies
-2. Copy the value of `sessionKey` → this is your `SESSION_KEY`
-3. Run the org lookup:
-```bash
-curl -s "https://api.anthropic.com/api/organizations" \
-  -H "Cookie: sessionKey=<YOUR_SESSION_KEY>" | python3 -m json.tool
-```
-4. Copy the `id` field → this is your `ORG_ID`
+- **Real-time usage tracking** — weekly limit for every account; the session window (Claude 5-hour) and Sonnet-only limit are shown only when the API reports them. ChatGPT windows are placed by their reported length (a Pro plan's single 7-day window is the weekly limit)
+- **Claude + ChatGPT accounts** — added, renamed, enabled/disabled, tested and deleted on the Settings page
+- **Usage trend chart** — how much of the weekly limit was used per hour (24h) or per 6 hours (7d); weekly resets are handled
+- **Postgres storage** — 90-day snapshot history; credentials encrypted at rest (AES-256-GCM)
+- **Login** — password (scrypt hash in the DB), 30-day signed cookie, rate-limited logins
+- **Service status** — Claude (`status.claude.com`) and OpenAI (`status.openai.com`) in one box; shows "Status unknown" when a feed cannot be fetched
+- **Theme switcher** — 🌙 Default / 🎮 Retro / ⚔️ RPG (persisted via localStorage)
+- **Docker ready** — `docker-compose.yml` runs the app and Postgres
 
 ---
 
 ## Quick Start
 
-### 1. Clone & install
-
-```bash
-git clone <repo-url>
-cd claude-usage-dashboard
-npm install
-```
-
-### 2. Configure
-
 ```bash
 cp .env.example .env
-# Edit .env with your values
+# Fill in POSTGRES_PASSWORD, ACCOUNTS_ENC_KEY, SESSION_SECRET and a first DASHBOARD_PASSWORD
+docker compose up -d --build
+# Dashboard (via your reverse proxy, or a published port — see below) → log in → Settings → Add account
 ```
 
-`.env` format:
-```env
-SESSION_KEY=sk-ant-sid02-...
-ORG_ID=xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
-PORT=3737
-SCRAPE_INTERVAL_MIN=5
+`docker-compose.yml` attaches the app to the external `caddy_net` network and publishes no host port. To publish a port instead, add a git-ignored `docker-compose.override.yml`:
+
+```yaml
+services:
+  claude-usage-dashboard:
+    ports:
+      - 127.0.0.1:3737:3737
+    networks: !reset
+      - default
+networks:
+  caddy_net: !reset {}
 ```
 
-### 3. Run
+After the first start the password is stored as a hash in Postgres; delete `DASHBOARD_PASSWORD` from `.env`.
 
-```bash
-npm start
-# Dashboard available at http://localhost:3737
-```
+### Adding accounts (Settings page)
+
+- **Claude**: paste the `sessionKey` cookie from claude.ai (DevTools → Application → Cookies). The org ID is detected automatically.
+- **ChatGPT**: either *Sign in with ChatGPT* (device code, same as the Codex CLI; enable device code authorization in ChatGPT's security settings first), or paste the contents of `~/.codex/auth.json` after `codex login`. Access tokens are refreshed automatically and the rotated refresh token is saved.
+
+Stored credentials are never sent back to the browser; the page shows only a masked hint.
 
 ---
 
@@ -88,23 +68,45 @@ make logs     # tail logs
 
 ```bash
 docker compose up -d --build
+npm test          # unit tests (node:test, needs `npm install` on the host); Postgres tests are skipped
+npm run test:pg   # everything, against a throwaway Postgres container (needs Docker)
 ```
-
-> **Note:** Requires `caddy_net` Docker network. Create it if it doesn't exist:
-> ```bash
-> docker network create caddy_net
-> ```
 
 ---
 
 ## Configuration
 
+`.env` holds only what is needed before the database is reachable:
+
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `SESSION_KEY` | *(required)* | Claude.ai session cookie value |
-| `ORG_ID` | *(required)* | Anthropic organization UUID |
-| `PORT` | `3737` | HTTP server port |
-| `SCRAPE_INTERVAL_MIN` | `5` | Usage fetch interval (minutes) |
+| `POSTGRES_PASSWORD` | *(required)* | Postgres password; compose builds `DATABASE_URL` from it |
+| `ACCOUNTS_ENC_KEY` | *(required)* | 64 hex chars (`openssl rand -hex 32`) encrypting stored credentials. Back it up; never store it in the DB |
+| `SESSION_SECRET` | *(required)* | Cookie signing key, 32+ chars (`openssl rand -hex 32`) |
+| `DASHBOARD_PASSWORD` | *(first start only)* | Seeds the login password hash when the DB has none (12+ characters; sample values are refused) |
+| `PORT` | `3737` | In-container port |
+| `COOKIE_SECURE` | `false` | Always set the `Secure` cookie flag (auto-set on HTTPS / `X-Forwarded-Proto: https`) |
+| `TRUST_PROXY` | *(unset)* | Express `trust proxy`: `true`, `false`, a hop count (e.g. `1`) or a comma-separated list of IPs/subnets, so the login rate limit sees real client IPs |
+
+Only set `TRUST_PROXY` if your proxy really passes the client IP. Check what reaches the app first. A proxy that sends `X-Forwarded-For: 127.0.0.1` for everyone (some HTTPS forwards do) gains nothing from it, so leave it unset there.
+
+The fetch interval, accounts and the password hash live in Postgres and are edited on the Settings page.
+On first start the app also imports any legacy `ACCOUNT_N_*` / `SESSION_KEY` env vars and the old `data/usage.db` SQLite history (the file is kept as a backup).
+
+### Authentication
+
+Every page and API endpoint requires a login. The app refuses to start without `SESSION_SECRET`, `ACCOUNTS_ENC_KEY`, `DATABASE_URL`, or a password (hash in the DB, or `DASHBOARD_PASSWORD` on first start).
+Signing in sets a signed `HttpOnly` cookie that lasts 30 days and renews itself while you keep using the dashboard.
+Changing the password (Settings page) or `SESSION_SECRET` signs everyone else out. Failed logins are limited to 5 per minute per IP, then locked out with increasing delays (max 1 hour).
+
+Forgot the password? Reset it from the host:
+
+```bash
+docker compose exec -it claude-usage-dashboard node scripts/reset-password.mjs            # type a new one
+docker compose exec claude-usage-dashboard node scripts/reset-password.mjs --generate   # print a random one
+```
+
+Run `DASHBOARD_PASSWORD=… scripts/verify-auth.sh [base_url]` to check auth and the settings API end to end.
 
 ---
 
@@ -113,9 +115,23 @@ docker compose up -d --build
 | Endpoint | Description |
 |----------|-------------|
 | `GET /` | Dashboard UI |
-| `GET /api/usage` | Latest usage snapshot (JSON) |
-| `GET /api/history` | 24h snapshot history |
-| `GET /api/health` | Health check + Claude API status |
+| `GET /settings` | Settings page |
+| `GET /api/usage?account=` | Latest usage snapshot (JSON) |
+| `GET /api/trend?account=&range=24h\|7d` | Weekly-limit % used per hour / 6 hours |
+| `GET /api/accounts`, `/api/accounts-summary` | Enabled accounts (+ latest %) |
+| `POST /api/scrape` | Fetch all accounts now |
+| `GET /api/health` | Fetch status |
+| `GET /api/status` | Claude + OpenAI service status (cached, refreshed every fetch round) |
+| `GET /api/settings` | Accounts (masked), fetch interval |
+| `POST /api/settings/accounts` | Add an account (and test it) |
+| `PATCH /api/settings/accounts/:id` | Rename, enable/disable, replace credential |
+| `DELETE /api/settings/accounts/:id` | Delete an account and its history |
+| `POST /api/settings/accounts/:id/test` | Test the connection |
+| `POST /api/settings/gpt/device/start`, `/poll` | ChatGPT device-code login |
+| `PUT /api/settings/scrape-interval` | Fetch interval (minutes) |
+| `POST /api/settings/password` | Change the login password |
+| `GET /login`, `POST /login` | Login page and form (the only unauthenticated routes) |
+| `POST /logout` | Clear the session cookie |
 
 ---
 
@@ -123,16 +139,25 @@ docker compose up -d --build
 
 ```
 claude-usage-dashboard/
-├── server.mjs          # Express server + scraper loop
-├── scraper.mjs         # Anthropic API fetch logic
-├── db.mjs              # SQLite operations (better-sqlite3)
-├── config.mjs          # Environment config
+├── server.mjs          # Express app: routes, scrape loop
+├── auth.mjs            # Login page, session cookie, rate limit, change password
+├── accounts.mjs        # Account service: validation, encryption, per-provider scraping
+├── providers/
+│   ├── claude.mjs      # claude.ai usage
+│   └── gpt.mjs         # ChatGPT/Codex usage, token refresh, device login
+├── db.mjs              # Postgres schema + queries
+├── migrate.mjs         # One-time import of env accounts + SQLite history
+├── trend.mjs           # Usage-per-period calculation
+├── status.mjs          # Claude / OpenAI status page feeds
+├── secrets.mjs         # AES-GCM credential encryption, scrypt password hashing
+├── config.mjs          # Loads .env for local runs
+├── scripts/            # reset-password.mjs, verify-auth.sh, repair-history.mjs, test-with-pg.sh
+├── test/               # node:test unit tests
 ├── public/
-│   └── index.html      # Dashboard UI (Tailwind CSS + vanilla JS)
+│   ├── index.html      # Dashboard UI
+│   └── settings.html   # Settings UI
 ├── Dockerfile
-├── docker-compose.yml
-├── Makefile
-└── usage.db            # SQLite database (auto-created)
+└── docker-compose.yml  # app + postgres
 ```
 
 ---
@@ -145,6 +170,7 @@ Toggle between themes using the button in the top-right corner of the dashboard.
 |-------|-------------|
 | 🌙 **Default** | Dark Material Design theme |
 | 🎮 **Retro** | Pixel art style — cream cards, brown diamond background |
+| ⚔️ **RPG** | Pixel RPG style |
 
 ---
 
