@@ -1,7 +1,7 @@
 include .env
 export
 
-.PHONY: build up down logs deploy forward-port help
+.PHONY: build up down logs help
 
 help: ## Show this help message
 	@echo "----------------------------------------"
@@ -24,10 +24,3 @@ down: ## Stop application stack
 
 logs: ## Show application logs
 	docker compose logs -f claude-usage-dashboard
-
-forward-port: ## Forward local port to the public internet using Cloudflare Tunnel
-	cloudflared tunnel --protocol http2 --url http://localhost:$(PORT)
-
-deploy: ## Deploy application to production server
-	./run-app.sh push your-dockerhub-user/claude-usage-dashboard:latest amd64
-	curl -s -X POST -H "Authorization: Bearer $(DEPLOY_WEBHOOK_TOKEN)" http://172.19.0.1:9123/deploy/claude-usage-dashboard

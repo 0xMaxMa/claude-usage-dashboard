@@ -1,3 +1,13 @@
 node_modules/
 data/
 .env
+.env.*
+!.env.example
+backups/
+
+# host-specific compose overrides and DB dumps
+docker-compose.override.yml
+*.pgdump
+*.sqlite
+*.sqlite3
+*.db

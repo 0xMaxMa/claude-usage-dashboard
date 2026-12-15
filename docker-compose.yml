@@ -1,32 +1,59 @@
 services:
+  postgres:
+    image: postgres:16.15-alpine
+    container_name: claude-usage-dashboard-db
+    restart: unless-stopped
+    environment:
+      - POSTGRES_USER=dashboard
+      - POSTGRES_DB=dashboard
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    # no ports: only reachable from the dashboard container on the compose network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U dashboard -d dashboard"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
   claude-usage-dashboard:
     build: .
     container_name: claude-usage-dashboard
     restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Lets the one-time import see legacy ACCOUNT_N_* / SESSION_KEY vars from an old .env
+    # (the image never contains .env). The entries under `environment` take precedence.
+    env_file:
+      - path: .env
+        required: false
     environment:
-      - PORT=${PORT:-3737}
-      - SCRAPE_INTERVAL_MIN=${SCRAPE_INTERVAL_MIN:-5}
-      # Legacy single-account (backward compat)
-      - SESSION_KEY=${SESSION_KEY:-}
-      - ORG_ID=${ORG_ID:-}
-      # Multi-account
-      - ACCOUNT_1_ID=${ACCOUNT_1_ID:-}
-      - ACCOUNT_1_NAME=${ACCOUNT_1_NAME:-}
-      - ACCOUNT_1_SESSION_KEY=${ACCOUNT_1_SESSION_KEY:-}
-      - ACCOUNT_1_ORG_ID=${ACCOUNT_1_ORG_ID:-}
-      - ACCOUNT_2_ID=${ACCOUNT_2_ID:-}
-      - ACCOUNT_2_NAME=${ACCOUNT_2_NAME:-}
-      - ACCOUNT_2_SESSION_KEY=${ACCOUNT_2_SESSION_KEY:-}
-      - ACCOUNT_2_ORG_ID=${ACCOUNT_2_ORG_ID:-}
-      - ACCOUNT_3_ID=${ACCOUNT_3_ID:-}
-      - ACCOUNT_3_NAME=${ACCOUNT_3_NAME:-}
-      - ACCOUNT_3_SESSION_KEY=${ACCOUNT_3_SESSION_KEY:-}
-      - ACCOUNT_3_ORG_ID=${ACCOUNT_3_ORG_ID:-}
+      - PORT=3737  # fixed in-container port (do not inherit shell PORT)
+      # Bootstrap secrets (required — the app refuses to start without these)
+      - DATABASE_URL=postgres://dashboard:${POSTGRES_PASSWORD}@postgres:5432/dashboard
+      - ACCOUNTS_ENC_KEY=${ACCOUNTS_ENC_KEY:-}
+      - SESSION_SECRET=${SESSION_SECRET:-}
+      # Only read when the DB has no password yet (first start); stored as a hash, then unused
+      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:-}
+      - COOKIE_SECURE=${COOKIE_SECURE:-false}
+      - TRUST_PROXY=${TRUST_PROXY:-}
     volumes:
+      # old SQLite history (imported into Postgres once, kept as a backup)
       - ./data:/app/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:3737/login || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
     networks:
+      - default
       - caddy_net
 
 networks:
   caddy_net:
     external: true
+
+volumes:
+  pgdata:
