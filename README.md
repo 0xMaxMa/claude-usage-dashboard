@@ -26,21 +26,10 @@ A real-time utilization monitor for Claude (claude.ai) and ChatGPT (Codex) subsc
 cp .env.example .env
 # Fill in POSTGRES_PASSWORD, ACCOUNTS_ENC_KEY, SESSION_SECRET and a first DASHBOARD_PASSWORD
 docker compose up -d --build
-# Dashboard (via your reverse proxy, or a published port — see below) → log in → Settings → Add account
+# Dashboard → http://127.0.0.1:3737 → log in → Settings → Add account
 ```
 
-`docker-compose.yml` attaches the app to the external `caddy_net` network and publishes no host port. To publish a port instead, add a git-ignored `docker-compose.override.yml`:
-
-```yaml
-services:
-  claude-usage-dashboard:
-    ports:
-      - 127.0.0.1:3737:3737
-    networks: !reset
-      - default
-networks:
-  caddy_net: !reset {}
-```
+The app publishes host port `3737` on loopback only (`127.0.0.1`), so it is reachable from the host and local reverse proxies without exposing the login page directly to the network. To use it remotely, put an authenticated HTTPS reverse proxy in front of this loopback address.
 
 After the first start the password is stored as a hash in Postgres; delete `DASHBOARD_PASSWORD` from `.env`.
 
