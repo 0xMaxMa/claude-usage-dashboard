@@ -26,10 +26,10 @@ A real-time utilization monitor for Claude (claude.ai) and ChatGPT (Codex) subsc
 cp .env.example .env
 # Fill in POSTGRES_PASSWORD, ACCOUNTS_ENC_KEY, SESSION_SECRET and a first DASHBOARD_PASSWORD
 docker compose up -d --build
-# Dashboard → http://localhost:3737 → log in → Settings → Add account
+# Dashboard → http://localhost:4747 → log in → Settings → Add account
 ```
 
-The app publishes host port `3737` on all interfaces (`3737:3737`), so a reverse proxy running elsewhere on the host network (e.g. a proxy service pointing at `<host-ip>:3737`) can reach it. The login page is then reachable by anything that can reach that port, so restrict it with a firewall or keep it behind an authenticated HTTPS proxy if the host is exposed to untrusted networks.
+The app publishes host port `4747` on all interfaces (`4747:3737` — host 4747 → in-container 3737), so a reverse proxy running elsewhere on the host network (e.g. a proxy service pointing at `<host-ip>:4747`) can reach it. The login page is then reachable by anything that can reach that port, so restrict it with a firewall or keep it behind an authenticated HTTPS proxy if the host is exposed to untrusted networks.
 
 After the first start the password is stored as a hash in Postgres; delete `DASHBOARD_PASSWORD` from `.env`.
 
@@ -73,7 +73,7 @@ npm run test:pg   # everything, against a throwaway Postgres container (needs Do
 | `ACCOUNTS_ENC_KEY` | *(required)* | 64 hex chars (`openssl rand -hex 32`) encrypting stored credentials. Back it up; never store it in the DB |
 | `SESSION_SECRET` | *(required)* | Cookie signing key, 32+ chars (`openssl rand -hex 32`) |
 | `DASHBOARD_PASSWORD` | *(first start only)* | Seeds the login password hash when the DB has none (12+ characters; sample values are refused) |
-| `PORT` | `3737` | In-container port |
+| `PORT` | `3737` | In-container port (published on host port `4747`) |
 | `COOKIE_SECURE` | `false` | Always set the `Secure` cookie flag (auto-set on HTTPS / `X-Forwarded-Proto: https`) |
 | `TRUST_PROXY` | *(unset)* | Express `trust proxy`: `true`, `false`, a hop count (e.g. `1`) or a comma-separated list of IPs/subnets, so the login rate limit sees real client IPs |
 
@@ -168,7 +168,7 @@ Toggle between themes using the button in the top-right corner of the dashboard.
 Expose the dashboard publicly using [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/):
 
 ```bash
-cloudflared tunnel --protocol http2 --url http://localhost:3737
+cloudflared tunnel --protocol http2 --url http://localhost:4747
 ```
 
 For a persistent URL, configure a named Cloudflare tunnel or use Caddy as a reverse proxy.
