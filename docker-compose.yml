@@ -21,7 +21,7 @@ services:
     container_name: claude-usage-dashboard
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3737:3737"
+      - "3737:3737"
     depends_on:
       postgres:
         condition: service_healthy
